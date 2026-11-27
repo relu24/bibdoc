@@ -396,6 +396,36 @@ Check("a contained document cannot send",
 var found = Interpreter.ReachesOutside(["text(\"ok\")", Sends, "let r = {call: 1}\ntext(\"{r.call}\")"]);
 Check("reaching outside is found without running", found is ["block 2, line 1:27: send()"], string.Join("; ", found));
 
+// Motion: the renderer eases between frames; a frame holds only where things are, and how they move.
+{
+    var moving = First("box(id: \"card\", animate: 300, appear: \"pop\", turn: \"front\", shake: 2, pulse: true, key: \"c1\", at: [4, 8]) { text(\"x\") }");
+    Check("animate: 300 is {ms, ease} for a renderer, and a box keeps appear, turn, shake, pulse, key and at",
+        moving?.Props["animate"] is Dictionary<string, object?> am && am["ms"] is 300d && am["ease"] as string == "out"
+        && moving.Props["appear"] as string == "pop" && moving.Props["turn"] as string == "front" && moving.Props["key"] as string == "c1"
+        && moving.Props["at"] is List<object?> { Count: 2 });
+    var spring = First("box(animate: {ease: \"spring\"}) { }");
+    Check("animate: {ease} takes the default time", spring?.Props["animate"] is Dictionary<string, object?> sp && sp["ms"] is 300d && sp["ease"] as string == "spring");
+    Check("animate: false on a box is no animation", First("box(animate: false) { }")?.Props.ContainsKey("animate") == false);
+    Check("a chart eases unless told not to: animate: false stays", First("bars([{label: \"a\", value: 1}], animate: false)")?.Props["animate"] is false);
+    var shape = First("box(width: 40, height: 40) { layer { rect(0, 0, w / 2, h, fill: accent, animate: true); arc(20, 20, 10, 0, 0.5, animate: {ms: 500, ease: \"linear\"}) } }");
+    Check("a layer's shapes take animate:", shape?.Children[0].Children.All(c => c.Props["animate"] is Dictionary<string, object?>) == true);
+    var noWarn = new DocSession(["box(animate: 200, appear: \"fade\") { }\nplot(animate: false) { series(\"a\", [0, 1], [1, 2]) }\npie([{label: \"a\", value: 1}], animate: true)"], null).Frame();
+    Check("motion props are known: no warnings", noWarn.Warnings.Count == 0 && noWarn.Errors[0] is null, string.Join("; ", noWarn.Warnings) + noWarn.Errors[0]?.Message);
+    Check("animate: a time out of range is an error saying the range", ErrorOf("box(animate: 0) { }")?.Contains("above 0 and up to 10000") == true, ErrorOf("box(animate: 0) { }") ?? "no error");
+    Check("animate: an ease not known is an error naming the eases", ErrorOf("box(animate: {ease: \"bouncy\"}) { }")?.Contains("\"spring\"") == true, ErrorOf("box(animate: {ease: \"bouncy\"}) { }") ?? "no error");
+    Check("animate: a field not known is an error", ErrorOf("box(animate: {ms: 200, delay: 3}) { }")?.Contains("has no delay") == true);
+    Check("animate: \"fast\" is an error saying what it takes", ErrorOf("box(animate: \"fast\") { }")?.Contains("a time in ms") == true);
+    Check("appear: a word not known is an error naming the ones there are", ErrorOf("box(appear: \"zoom\") { }")?.Contains("\"slide-up\"") == true, ErrorOf("box(appear: \"zoom\") { }") ?? "no error");
+    Check("at: is [x, y]", ErrorOf("box(at: 4) { }")?.Contains("at is [x, y]") == true && ErrorOf("box(at: [1, \"a\"]) { }") is not null);
+    Check("key: is a text or a number", ErrorOf("box(key: [1]) { }")?.Contains("key is a text or a number") == true);
+    Check("turn: is a value, not a lambda", ErrorOf("box(turn: x => x) { }")?.Contains("turn is a value") == true);
+    // What a frame holds does not depend on time: the same state draws the same frame.
+    var still = new DocSession(["let n = state(\"n\", 0)\nbox(id: \"b\", animate: 300, shake: n) { text(\"{n}\") }"], null);
+    var once1 = new System.Text.StringBuilder(); still.Frame().Blocks[0][0].WriteJson(once1);
+    var once2 = new System.Text.StringBuilder(); still.Frame().Blocks[0][0].WriteJson(once2);
+    Check("a frame with motion is the same frame drawn twice", once1.ToString() == once2.ToString());
+}
+
 Console.WriteLine($"{caseCount} cases; {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

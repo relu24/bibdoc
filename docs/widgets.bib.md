@@ -315,6 +315,51 @@ box(dir: "row", gap: 16, align: center, height: 90) {
 if alarm(ends).rang { set("rang", state("rang", 0) + 1) }
 ```
 
+## Motion
+
+The program says where things are; the renderer eases between. `animate:` on a box eases its place,
+size and colours, on a shape its numbers; `turn:`, `shake:` and `pulse:` run once when their value
+changes; `appear:` brings a box in, and takes it out when it is no longer drawn; `at:` places a box
+over the others. Charts ease to new values by themselves.
+
+```bib
+let m = state("motion", {wide: false, flipped: false, wrong: 0, toast: false, n: 2})
+row(fit: true) {
+  if button("Grow").clicked { set("motion", {...m, wide: !m.wide}) }
+  if button("Turn the card").clicked { set("motion", {...m, flipped: !m.flipped}) }
+  if button("A wrong answer").clicked { set("motion", {...m, wrong: m.wrong + 1}) }
+  if button(m.toast ? "Hide the toast" : "Show a toast").clicked { set("motion", {...m, toast: !m.toast}) }
+  if button("Step").clicked { set("motion", {...m, n: (m.n + 1) % 6}) }
+}
+box(dir: "row", gap: 16, align: center, height: 100) {
+  box(id: "grow", width: m.wide ? 200 : 100, height: 60, radius: 10, padding: 10,
+      background: m.wide ? accent : raised, animate: {ms: 400, ease: "spring"}) { text(m.wide ? "wide" : "narrow") }
+  box(id: "flash", width: 150, height: 90, radius: 12, border: 1, padding: [30, 12], align: center,
+      borderColor: m.flipped ? accent : border, background: m.flipped ? fade(accent, 0.1) : raised,
+      turn: m.flipped, animate: {ms: 420, ease: "in-out"}) {
+    text(m.flipped ? "Fe, 26" : "Iron", size: lg, weight: bold)
+  }
+  box(id: "answer", padding: [10, 14], radius: 10, border: 1.5, borderColor: m.wrong > 0 ? danger : border,
+      shake: m.wrong) { text("{m.wrong} wrong", color: m.wrong > 0 ? danger : muted) }
+  box(width: 84, height: 84) {
+    layer {
+      arc(42, 42, 34, 0, 1, color: fade(accent, 0.2), width: 8)
+      arc(42, 42, 34, 0, m.n / 5, color: accent, width: 8, cap: "round", animate: 500)
+    }
+  }
+}
+box(width: fill, height: 40, radius: 8, background: fade(muted, 0.1)) {
+  box(key: "dot", at: [8 + m.n * 48, 8], width: 24, height: 24, radius: 12, background: accent, animate: 400)
+}
+bars(data.sales.map((b, i) => ({...b, value: b.value * (1 + ((i + m.n) % 3) / 2)})))
+if m.toast {
+  box(dir: "row", gap: 8, padding: [8, 12], radius: 10, background: fade(success, 0.16), appear: "slide-up") {
+    text("Saved", color: success, weight: bold)
+    text("the toast slides up, and fades as it goes", tone: muted)
+  }
+}
+```
+
 ## Your own pieces
 
 What no widget draws is built from the primitives `box`, styled `text` and `layer` (with

@@ -224,8 +224,9 @@ A frame does not depend on the clock. There is no `setTimeout`, no `Date.now`, a
 - **An explicit tick.** `tick: 1s` in the front matter gives a `tick` number that counts up
   once a second while the document is open. A frame is a function of `tick`, so a test can
   set it, and a reader who pauses the document stops it. Nothing else gives a document time.
-- **Motion that is only presentation.** `box(animate: appear | pulse, spring: snappy)`
-  is drawn with bibui's `Motion` springs; it changes how a frame arrives, never what it holds.
+- **Motion that is only presentation.** `box(animate: 300, appear: "pop", turn: v, shake: v, pulse: v)`
+  (built: reference.md, *Motion*) is drawn with bibui's motion; it changes how a frame arrives,
+  never what it holds.
 - **The page's width.** `page.width` is readable, so a layout can change with the window
   (what media queries do), and it is as much input as the pointer.
 

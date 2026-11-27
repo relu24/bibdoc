@@ -211,10 +211,13 @@ heatmap(done, rows: 7, tone: "#4FA88B", labels: {x: months, y: ["Mon", "", "Wed"
 | `dots(label, xs, ys, tone:, r:)` | points without a line |
 | `rule(x: \| y:, label:, tone:)` | a line across the plot at that value |
 | `point(x, y, label:, tone:)` | a marked point |
-| `bars(items, unit:, max:, dir:, height:, stack:)` | a bar per `{label, value, tone?}`, its value written with `fmt`; `dir: "column"` stands them up. With `stack: true` an item is `{label, parts: [{label, value, tone?}]}`: its parts end to end, a legend of the part labels under it |
+| `bars(items, unit:, max:, dir:, height:, stack:, animate:)` | a bar per `{label, value, tone?}`, its value written with `fmt`; `dir: "column"` stands them up. With `stack: true` an item is `{label, parts: [{label, value, tone?}]}`: its parts end to end, a legend of the part labels under it |
 | `pie(items, hole:, height:, label:, unit:)` | a slice per `{label, value, tone?}` from the top, clockwise; `hole: 0.6` makes a donut and `label:` is written in the hole (a `\n` starts a smaller line). A legend beside it gives each value (`fmt`) and its share. `height` px, 160 by default |
 | `heatmap(values, columns:, rows:, tone:, max:, labels:, gap:)` | a grid of square cells shaded from faint to `tone` by value up to `max` (the largest by default); `null` is an empty cell. Column by column, as GitHub's contributions: value `i` is in column `i / rows`, row `i % rows`. `rows` 7 by default, `columns` as many as the values need; `labels: {x: [...], y: [...]}` names columns and rows (`""` for none). Cells are as large as the width allows, 28 px at most; `gap` 3 px |
 
+**Charts ease to new values**: when its inputs change, a `bars`' bars, a `pie`'s slices and a
+`plot`'s lines and dots move to the new numbers over 0.4 s (the axes and the written numbers are
+the new ones at once). `animate: false` turns it off, `animate: 800` or `{ms, ease}` sets it (see *Motion*).
 `series`, `dots`, `rule` and `point` go only inside a `plot`. Drawing points is free: plot
 every one you compute rather than sampling to save steps. A **`tone:`** on a series, dots, a bar, a part,
 a slice or a heatmap is a tone name or a hex colour (`tone: "#D9A441"`, `tone: habit.color`).
@@ -302,6 +305,38 @@ for col in cols {
 if dropped && over != null { set("cards", cards.map(k => k.id == state("moving", null) ? {...k, col: over} : k)) }
 ```
 
+## Motion
+
+The program says where things are each frame; the renderer eases between frames. A document never
+sees a value in between, an easing costs no steps (the program is not run again while it moves),
+and a frame is the same however far an easing has got. A reader who asks the system for less
+motion gets every change at once.
+
+```
+box(id: "card", width: open ? 320 : 160, background: open ? accent : raised, animate: 300) { … }
+box(id: "card", turn: flipped, animate: {ms: 420, ease: "in-out"}) { … }    // turns over when flipped changes
+if shown { box(appear: "pop") { text("Saved") } }                           // pops in, and out when it goes
+box(id: "c{i}", pulse: isOpen, shake: wrong)                                // once, each time the value changes
+box(width: 200, height: 12) { layer { rect(0, 0, w * done, h, fill: accent, animate: 300) } }
+box(id: "board") { …; box(at: [x - 20, y - 16], width: 230) { text(card.title) } }   // over the rest
+```
+
+| Prop | What it does |
+|---|---|
+| `animate: 300` or `{ms: 300, ease: "out" \| "in-out" \| "linear" \| "spring"}` | on a box: when its place, its `width`/`height` in px, `background`, `borderColor`, `opacity` or `radius` change, they ease to the new ones; `true` is 300 ms, `"out"`. On `rect`, `circle`, `line`, `arc`, `label`, `path`: its numbers (`w * share` too) and colours ease, so a bar grows and a ring drains smoothly. On a chart: see *Charts* |
+| `appear: "fade" \| "pop" \| "slide-up" \| "slide-down" \| "slide-left" \| "slide-right"` | the box comes in so when it is first drawn, and goes out the same way when the program stops drawing it: it stays drawn, in its place, while it leaves (it does not answer the pointer then). With `animate:`, at that pace |
+| `turn: value` | when `value` changes, the box turns over about its upright middle: it narrows to edge on showing what it showed before, and widens showing what it shows now. A flashcard: `turn: flipped` |
+| `shake: value`, `pulse: value` | when `value` changes, the box shakes sideways, or grows a little and settles, once. Not when it is first drawn |
+| `key: "…"` | what makes a box without an `id` the same box from frame to frame (below) |
+
+**What makes a box the same box.** A box eases from where it was only if the renderer knows it as
+the same box: by its `id`, else its `key:`, else its place in the tree (the 3rd child of the 2nd
+box of block 1). A place changes when a box is added or removed before it, so a box in a list whose
+items come and go needs an `id` or a `key:` (`key: item.id`). A chart is the nth of its kind in its
+block. A box moving to another parent (a card dropped on another column) keeps its `id`, and slides
+there. A box slides only when it moves inside its block: a block that moves as a whole (the window
+resized, text added above) moves it at once.
+
 ## State
 
 ```
@@ -351,7 +386,10 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
   `[top, right, bottom, left]`), `width`/`height` (px, `fill`, `fit`, `"50%"`),
   `align: start | center | end` (across), `justify: start | center | end | between`
   (along), `wrap: true`, `background`, `border`, `borderColor`, `radius`, `opacity`,
-  `shadow: low | high`, `hover: {background, borderColor}`, `at: [x, y]`, `scroll: true`.
+  `shadow: low | high`, `hover: {background, borderColor}`, `at: [x, y]`, `scroll: true`, and the
+  motion props (`animate`, `appear`, `turn`, `shake`, `pulse`, `key`: see *Motion*).
+  `at: [x, y]` takes the box out of its parent's flow and places it that many px from the
+  parent's top left corner, drawn over the parent's other children (a drag image under the pointer).
   A box with no block is a spacer. There is no `margin`: use the parent's `gap` and `padding`.
 - **`text(s, …)`**: `size: sm | md | lg | xl | display | px`, `weight: regular | bold |
   italic`, `face: body | display | mono`, `color`, `wrap: false`, `align`, `caps: true`,
@@ -392,7 +430,7 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
   light and dark: prefer roles).
 - **Not built yet:** `draw(w, h)` (bibmd does not draw it: use a box with a `layer`),
   `class:` and `styles:`, `theme:`, `borderLeft`, `page.width`.
-- **Accepted but not drawn by bibmd yet** (no error, no effect): `shadow`, `hover` on a box without an `id`, `at`,
+- **Accepted but not drawn by bibmd yet** (no error, no effect): `shadow`, `hover` on a box without an `id`,
   `scroll`; `align: end` and `justify: end`; a `width` of `fit` or `"50%"` (it fills); a
   `height` of `fill`, `fit` or `"50%"` (it fits its children). Give sizes in px.
 
@@ -425,6 +463,9 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
 | a dashed line as a loop of short `line`s, an arrowhead of two more | `line(…, dash: [4, 3])`, `path(points, arrow: "end")` |
 | `slider("w(AA)", …)` and `slider("w(aa)", …)` | one input: labels and ids are compared without case, spaces or punctuation; give each an `id:` that differs in letters (`--check` warns) |
 | `min([w, 100])`, `w < 200`, `Math.sqrt(w)` in a layer | a box with a size in px, and that number |
+| a `clock(every: 0.016)` and a state stepped each frame to move something | `animate:` on the box or the shape: the renderer eases, the program says where it ends |
+| a card that turns by swapping its content, a "wrong" that only changes colour | `turn: flipped`, `shake: wrongCount` |
+| a box in a `for` with `animate:` but no `id` or `key:` | `key: item.id`, so it is the same box when the list changes |
 
 ## Examples
 

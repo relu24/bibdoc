@@ -151,25 +151,26 @@ public sealed partial class Interpreter
         ["grid"] = ["columns", "gap"], ["steps"] = [], ["step"] = ["n", "title", "status", "tone", "who", "phase"],
         ["chips"] = ["items", "tone"],
         ["box"] = ["dir", "gap", "padding", "width", "height", "align", "justify", "wrap", "background", "border",
-            "borderColor", "radius", "opacity", "shadow", "hover", "at", "scroll", "id", "component", "columns", "tip"],
+            "borderColor", "radius", "opacity", "shadow", "hover", "at", "scroll", "id", "component", "columns", "tip",
+            "animate", "appear", "turn", "shake", "pulse", "key"],
         ["layer"] = [], ["draw"] = ["width", "height"],
-        ["line"] = ["x1", "y1", "x2", "y2", "color", "width", "dash"],
-        ["arc"] = ["cx", "cy", "r", "from", "to", "color", "width", "cap"],
-        ["path"] = ["points", "color", "width", "fill", "closed", "arrow", "dash"],
-        ["rect"] = ["x", "y", "w", "h", "fill", "color", "width", "radius"],
-        ["circle"] = ["cx", "cy", "r", "fill", "color", "width"],
-        ["label"] = ["x", "y", "text", "size", "color", "align", "weight"],
+        ["line"] = ["x1", "y1", "x2", "y2", "color", "width", "dash", "animate"],
+        ["arc"] = ["cx", "cy", "r", "from", "to", "color", "width", "cap", "animate"],
+        ["path"] = ["points", "color", "width", "fill", "closed", "arrow", "dash", "animate"],
+        ["rect"] = ["x", "y", "w", "h", "fill", "color", "width", "radius", "animate"],
+        ["circle"] = ["cx", "cy", "r", "fill", "color", "width", "animate"],
+        ["label"] = ["x", "y", "text", "size", "color", "align", "weight", "animate"],
         ["stat"] = ["label", "value", "unit", "tone", "delta", "spark"], ["progress"] = ["label", "value", "max"],
         ["kv"] = ["items"], ["table"] = ["id", "columns", "rows", "widths", "align", "sort", "page", "height"],
         ["list"] = ["id", "label", "selectable"], ["item"] = ["id", "title", "subtitle", "badge", "tone"],
         ["button"] = ["label", "style", "disabled", "key", "id"],
         ["choice"] = ["id", "label", "options", "value", "style"],
         ["tabs"] = ["id", "label", "value"], ["tab"] = ["title"],
-        ["plot"] = ["x", "y", "height", "xLabel", "yLabel", "log"],
+        ["plot"] = ["x", "y", "height", "xLabel", "yLabel", "log", "animate"],
         ["series"] = ["label", "xs", "ys", "tone", "fill", "width", "stack"], ["dots"] = ["label", "xs", "ys", "tone", "r"],
         ["rule"] = ["x", "y", "label", "tone"], ["point"] = ["x", "y", "label", "tone"],
-        ["bars"] = ["items", "unit", "max", "dir", "height", "stack"],
-        ["pie"] = ["items", "hole", "height", "label", "unit"],
+        ["bars"] = ["items", "unit", "max", "dir", "height", "stack", "animate"],
+        ["pie"] = ["items", "hole", "height", "label", "unit", "animate"],
         ["heatmap"] = ["values", "columns", "rows", "tone", "max", "labels", "gap"], ["slider"] = ["id", "label", "min", "max", "value", "step"],
         ["input"] = ["id", "label", "value", "multiline", "placeholder"], ["toggle"] = ["id", "label", "value"],
         ["checklist"] = ["id", "label", "options", "value"],
@@ -585,6 +586,7 @@ public sealed partial class Interpreter
         if (type == "rule" && node.Props.GetValueOrDefault("x") is null && node.Props.GetValueOrDefault("y") is null)
             throw new DocError("rule() takes x: or y:");
         CheckChart(node, _stack[^1]);
+        CheckMotion(node);
 
         // Tabs are an input whose value is the title of the tab that shows (the first, until one is
         // picked); only that tab's block runs.
