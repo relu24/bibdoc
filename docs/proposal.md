@@ -65,15 +65,22 @@ In a Markdown reader that knows nothing of `bib`, the file degrades to prose plu
 ### Lexical
 
 - Comments are `// …` and `/* … */`.
-- Strings are `"…"` or `'…'`. Inside a string, `{expr}` is replaced by the expression's value: `"Total: {total} EUR"`. Quotes inside a `{…}` don't end the string, so `"Export {s == "all" ? n : m}"` is one string. `{{` is a literal brace. Backtick strings use `${expr}`, as in JavaScript.
-- Numbers are decimal: `12`, `0.5`.
-- A statement ends at a newline or `;`, **except** where the line obviously continues: after a binary operator, `?`, `:`, `=>`, `,`, `=` or an open bracket, or before a line that starts with `.`, `?.`, `?`, `:`, `&&`, `||`, `??`, a binary operator, `)` or `]`. So this is one statement:
+- Names are letters, digits, `_` and `$`, not starting with a digit. No word is reserved: `if`, `for` and the rest are keywords only where a statement starts.
+- Strings are `"…"` or `'…'`, on one line. Inside a string, `{expr}` is replaced by the expression's value: `"Total: {total} EUR"`. Quotes inside a `{…}` don't end the string, so `"Export {s == "all" ? n : m}"` is one string. `\{` is a literal brace, and `\n` and `\t` are a newline and a tab. Backtick strings use `${expr}`, as in JavaScript, and may span lines.
+- Numbers are decimal, with an optional fraction and exponent: `12`, `0.5`, `3.156e7`, `1e-9`. A number starts with a digit (`0.5`, not `.5`).
+- A statement ends at a newline or `;`, **except** where the line obviously continues:
+  - after a line that ends with `+ - * / %`, a comparison (`== != === !== < <= > >=`), `&& || ??`, `?`, `:`, `=>`, `,`, `=`, `.`, `(` or `[`;
+  - before a line that starts with `.`, `?.`, `?`, `:`, `&& || ??`, `+ * / %`, a comparison, `=>`, `)` or `]`.
+
+  Inside `( )`, `[ ]` and `{ }` of an expression, and between `?` and `:`, newlines don't matter. So this is one statement:
 
   ```
   let shown = hide
     ? changes.filter(c => c.kind != "chore")
     : changes
   ```
+
+  A line that starts with `-` is **not** a continuation, because `-x` can start a statement: `let c = a` and then `  - b` on the next line are two statements. End the first line with the `-` instead. `--check` warns about a statement that is only `-expr`.
 
 ### Grammar
 
@@ -82,12 +89,13 @@ program    = { statement } ;
 block      = "{" { statement } "}" ;
 statement  = let | assign | fn | if | for | return | call-stmt ;
 
-let        = ( "let" | "const" ) name "=" expr [ block ] ;
-assign     = name "=" expr ;                    (* only a name a `let` declared *)
-fn         = "fn" name "(" [ name { "," name } ] ")" block ;
-if         = "if" expr block [ "else" ( if | block ) ] ;
-for        = "for" name "in" expr [ "where" expr ] block ;
-return     = "return" [ expr ] ;                (* only inside fn *)
+let        = ( "let" | "const" | "var" ) name "=" expr [ block ] ;
+assign     = name "=" expr ;                    (* only a name a `let` declared; checked when it runs *)
+fn         = ( "fn" | "function" ) name "(" [ param { "," param } [ "," ] ] ")" block ;
+param      = name [ ( ":" | "=" ) expr ] ;      (* a default *)
+if         = "if" expr block [ "else" ( if | block ) ] ;   (* else may start the next line *)
+for        = "for" name ( "in" | "of" ) expr [ "where" expr ] block ;   (* binds `index` too *)
+return     = "return" [ expr ] ;                (* only inside fn; checked when it runs *)
 call-stmt  = expr [ block ] ;                   (* a widget, or a container with its block *)
 
 expr       = ternary ;
@@ -99,18 +107,21 @@ equality   = compare { ( "==" | "!=" | "===" | "!==" ) compare } ;
 compare    = sum { ( "<" | "<=" | ">" | ">=" ) sum } ;
 sum        = product { ( "+" | "-" ) product } ;
 product    = unary { ( "*" | "/" | "%" ) unary } ;
-unary      = [ "!" | "-" ] postfix ;
+unary      = ( "!" | "-" ) unary | postfix ;
 postfix    = primary { "." name | "?." name | "[" expr "]" | args } ;
-args       = "(" [ arg { "," arg } ] ")" ;
-arg        = [ name ":" ] expr ;                (* named arguments come last *)
-primary    = number | string | "true" | "false" | "null" | name
-           | "[" [ item { "," item } ] "]" | "{" [ pair { "," pair } ] "}"
+args       = "(" [ arg { "," arg } [ "," ] ] ")" ;
+arg        = [ name ( ":" | "=" ) ] expr ;      (* named arguments come last *)
+primary    = number | string | "true" | "false" | "null" | "undefined" | name
+           | "[" [ item { "," item } [ "," ] ] "]"
+           | "{" [ pair { "," pair } [ "," ] ] "}"
            | lambda | "(" expr ")" ;
 item       = [ "..." ] expr ;
 pair       = name ":" expr | string ":" expr | name | "..." expr ;
 lambda     = ( name | "(" [ name { "," name } ] ")" ) "=>" ( expr | body ) ;
-body       = "{" { ( "let" name "=" expr | "return" expr ) [ ";" ] } "}" ;
+body       = "{" { ( ( "let" | "const" ) name "=" expr | "return" expr ) [ ";" ] } "}" ;
 ```
+
+`undefined` is `null`. `var`, `function` and `for … of` are accepted because writers coming from JavaScript reach for them; `let`, `fn` and `in` are the forms to write. A trailing comma is allowed in arguments, lists, records and a `fn`'s parameters. A string key in a record needs its value: `{"a b": 1}`, not `{"a b"}`.
 
 `===` means `==`. Both compare by value. A container's block follows its call on the same line: `card("Orders") {`. `row { … }` and `column { … }` may drop the parentheses.
 

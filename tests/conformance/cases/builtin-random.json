@@ -1,0 +1,145 @@
+{
+ "name": "builtin-random",
+ "source": "text(\"{random(42)}\")\ntext(\"{random(42, 1)}\")\ntext(\"{random(\"deck\", 3)}\")\ntext(\"{random(-7, 1000)}\")\ntext(\"{random(42, 1) == random(42, 1)}\")\ntext(shuffle(range(10), 7).join(\",\"))\ntext(shuffle(data.letters, \"round 2\").join(\"\"))\ntext(sample(data.letters, 3, 99).join(\"\"))\ntext(\"{sample(data.letters, 3, 99) == shuffle(data.letters, 99).slice(0, 3)}\")\ntext(\"{sample(data.letters, 10, 1).length}\")\n",
+ "data": {
+  "letters": [
+   "a",
+   "b",
+   "c",
+   "d",
+   "e",
+   "f"
+  ]
+ },
+ "steps": [
+  {
+   "op": "session",
+   "data": {
+    "letters": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f"
+    ]
+   }
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "0.30315012456577295",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.4949295270895354",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.5167278077247357",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.5300633625617945",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "true",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "3,5,2,9,1,7,6,4,0,8",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "dbcafe",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "cad",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "true",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "6",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "0.30315012456577295",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.4949295270895354",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.5167278077247357",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.5300633625617945",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "true",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "3,5,2,9,1,7,6,4,0,8",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "dbcafe",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "cad",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "true",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "6",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -73,7 +73,8 @@ public sealed record Effect(string Kind, string? Tool, object? Payload)
     {
         sb.Append("{\"kind\":"); Values.WriteJson(sb, Kind);
         if (Kind == "call") { sb.Append(",\"tool\":"); Values.WriteJson(sb, Tool); sb.Append(",\"args\":"); }
-        else if (Kind == "send") sb.Append(",\"text\":");
+        else if (Kind is "send" or "copy") sb.Append(",\"text\":");
+        else if (Kind == "download") { sb.Append(",\"name\":"); Values.WriteJson(sb, Tool); sb.Append(",\"text\":"); }
         else sb.Append(",\"fields\":");
         Values.WriteJson(sb, FrameNode.Clean(Payload));
         sb.Append('}');
@@ -88,6 +89,8 @@ public sealed record Effect(string Kind, string? Tool, object? Payload)
         {
             "call" => $"call {Tool} {sb}",
             "send" => $"send “{Str(Payload)}”",
+            "copy" => $"copy “{Str(Payload)}”",
+            "download" => $"save {Tool}",
             _ => $"respond {sb}",
         };
     }
@@ -102,6 +105,12 @@ public sealed class FrameResult
     /// <summary>The states a click's run set, by name: the document changing itself, which the session keeps.</summary>
     public Dictionary<string, object?> Sets { get; } = [];
     public List<string> Warnings { get; } = [];
+    /// <summary>The keys the document asked for this run (key() and button(key:)), as <see cref="DocEvent.KeyName"/> writes them: a host gives these to the document, and keeps the rest.</summary>
+    public HashSet<string> Keys { get; } = [];
+    /// <summary>How often, in seconds, the document read the clock to be told: the host draws again at least that often. Null when it did not read it.</summary>
+    public double? Every { get; set; }
+    /// <summary>The times, in seconds since 1970, that alarm() asked to be told of: a host fires each once when it comes.</summary>
+    public List<double> Alarms { get; } = [];
     /// <summary>The steps the run took, of <see cref="Budget.Limit"/>.</summary>
     public int Steps { get; set; }
     /// <summary>The values the run built and went through, of <see cref="Budget.SizeLimit"/>.</summary>
@@ -112,7 +121,7 @@ public sealed class FrameResult
 /// Runs a document's blocks, in order, as one program over one scope: a frame
 /// to draw, or (with a click) the effects that click causes.
 /// </summary>
-public sealed class Interpreter
+public sealed partial class Interpreter
 {
     // name -> positional props, in order
     public static readonly Dictionary<string, string[]> Signatures = new()
@@ -122,15 +131,16 @@ public sealed class Interpreter
         ["stat"] = ["label", "value"], ["progress"] = ["label", "value"], ["kv"] = ["items"],
         ["table"] = ["columns", "rows"], ["list"] = ["label"], ["item"] = ["id", "title"],
         ["button"] = ["label"], ["choice"] = ["label", "options"], ["slider"] = ["label", "min", "max"],
-        ["input"] = ["label"], ["toggle"] = ["label"], ["checklist"] = ["label", "options"],
+        ["input"] = ["label"], ["toggle"] = ["label"], ["colour"] = ["label"], ["checklist"] = ["label", "options"],
         ["grid"] = [], ["steps"] = [], ["step"] = ["n", "title"], ["chips"] = ["items"],
         ["tabs"] = ["label"], ["tab"] = ["title"],
         // charts (docs/charts.md)
         ["plot"] = [], ["series"] = ["label", "xs", "ys"], ["dots"] = ["label", "xs", "ys"], ["rule"] = [],
-        ["point"] = ["x", "y"], ["bars"] = ["items"],
+        ["point"] = ["x", "y"], ["bars"] = ["items"], ["pie"] = ["items"], ["heatmap"] = ["values"],
         // primitives (docs/two-layers.md)
         ["box"] = [], ["layer"] = [], ["draw"] = ["width", "height"],
         ["line"] = ["x1", "y1", "x2", "y2"], ["rect"] = ["x", "y", "w", "h"], ["circle"] = ["cx", "cy", "r"], ["label"] = ["x", "y", "text"],
+        ["arc"] = ["cx", "cy", "r", "from", "to"], ["path"] = ["points"],
     };
 
     public static readonly Dictionary<string, HashSet<string>> Props = new()
@@ -141,28 +151,33 @@ public sealed class Interpreter
         ["grid"] = ["columns", "gap"], ["steps"] = [], ["step"] = ["n", "title", "status", "tone", "who", "phase"],
         ["chips"] = ["items", "tone"],
         ["box"] = ["dir", "gap", "padding", "width", "height", "align", "justify", "wrap", "background", "border",
-            "borderColor", "radius", "opacity", "shadow", "hover", "at", "scroll", "id", "component", "columns"],
+            "borderColor", "radius", "opacity", "shadow", "hover", "at", "scroll", "id", "component", "columns", "tip"],
         ["layer"] = [], ["draw"] = ["width", "height"],
-        ["line"] = ["x1", "y1", "x2", "y2", "color", "width"],
+        ["line"] = ["x1", "y1", "x2", "y2", "color", "width", "dash"],
+        ["arc"] = ["cx", "cy", "r", "from", "to", "color", "width", "cap"],
+        ["path"] = ["points", "color", "width", "fill", "closed", "arrow", "dash"],
         ["rect"] = ["x", "y", "w", "h", "fill", "color", "width", "radius"],
         ["circle"] = ["cx", "cy", "r", "fill", "color", "width"],
         ["label"] = ["x", "y", "text", "size", "color", "align", "weight"],
-        ["stat"] = ["label", "value", "unit", "tone"], ["progress"] = ["label", "value", "max"],
-        ["kv"] = ["items"], ["table"] = ["columns", "rows", "widths"],
+        ["stat"] = ["label", "value", "unit", "tone", "delta", "spark"], ["progress"] = ["label", "value", "max"],
+        ["kv"] = ["items"], ["table"] = ["id", "columns", "rows", "widths", "align", "sort", "page", "height"],
         ["list"] = ["id", "label", "selectable"], ["item"] = ["id", "title", "subtitle", "badge", "tone"],
-        ["button"] = ["label", "style", "disabled"],
+        ["button"] = ["label", "style", "disabled", "key", "id"],
         ["choice"] = ["id", "label", "options", "value", "style"],
         ["tabs"] = ["id", "label", "value"], ["tab"] = ["title"],
         ["plot"] = ["x", "y", "height", "xLabel", "yLabel", "log"],
-        ["series"] = ["label", "xs", "ys", "tone", "fill", "width"], ["dots"] = ["label", "xs", "ys", "tone", "r"],
+        ["series"] = ["label", "xs", "ys", "tone", "fill", "width", "stack"], ["dots"] = ["label", "xs", "ys", "tone", "r"],
         ["rule"] = ["x", "y", "label", "tone"], ["point"] = ["x", "y", "label", "tone"],
-        ["bars"] = ["items", "unit", "max", "dir", "height"], ["slider"] = ["id", "label", "min", "max", "value", "step"],
+        ["bars"] = ["items", "unit", "max", "dir", "height", "stack"],
+        ["pie"] = ["items", "hole", "height", "label", "unit"],
+        ["heatmap"] = ["values", "columns", "rows", "tone", "max", "labels", "gap"], ["slider"] = ["id", "label", "min", "max", "value", "step"],
         ["input"] = ["id", "label", "value", "multiline", "placeholder"], ["toggle"] = ["id", "label", "value"],
         ["checklist"] = ["id", "label", "options", "value"],
+        ["colour"] = ["id", "label", "value", "swatches"],
     };
 
     public static readonly HashSet<string> Containers = ["card", "section", "row", "column", "list", "grid", "steps", "step", "box", "layer", "draw", "tabs", "tab", "plot"];
-    public static readonly HashSet<string> Inputs = ["choice", "slider", "input", "toggle", "checklist"];
+    public static readonly HashSet<string> Inputs = ["choice", "slider", "input", "toggle", "checklist", "colour"];
     // Names a document writes as values: tones and colour roles, and the style table's words.
     private static readonly string[] Names =
     [
@@ -181,7 +196,9 @@ public sealed class Interpreter
 
     // per run
     private IReadOnlyDictionary<string, object?> _state = new Dictionary<string, object?>();
-    private string? _event;
+    private DocEvent? _event;
+    private HostNow _host = new();
+    private readonly HashSet<string> _boxIds = [];
     private FrameResult _result = null!;
     private List<List<FrameNode>> _stack = [];
     private readonly List<Tabbed> _tabs = [];   // the tabs being drawn, innermost last
@@ -220,6 +237,34 @@ public sealed class Interpreter
             catch (DocError e) { blocks.Add(null); _parseErrors[i] = e; }
         }
         _blocks = blocks;
+        for (int i = 0; i < _blocks.Count; i++)
+            if (_blocks[i] is { } stmts) Lint(stmts, i);
+    }
+
+    // What parses but is likely not what was meant, found without running it.
+    private readonly List<string> _lint = [];
+
+    private void Lint(IReadOnlyList<Stmt> stmts, int block)
+    {
+        foreach (var st in stmts)
+        {
+            // A line that starts with - does not continue the one above: `let c = a\n  - b` is c = a, then -b.
+            if (st is DoStmt { Value: Neg, Block: null })
+                _lint.Add($"block {block + 1}, {Lexer.LineCol(_sources[block], st.Pos)}: a line that starts with - is a statement of its own, not part of the line above; end that line with the - instead");
+            // A fn named as a widget hides it: its calls fail at the widget's arguments, far from the cause.
+            if (st is FnStmt { Name: var fnName } && (Signatures.ContainsKey(fnName) || fnName is "key" or "clock" or "alarm" or "changed" or "state" or "set" or "value"))
+                _lint.Add($"block {block + 1}, {Lexer.LineCol(_sources[block], st.Pos)}: fn {fnName} hides the widget {fnName}(); give it another name");
+            IReadOnlyList<Stmt>?[] inner = st switch
+            {
+                LetStmt l => [l.Block],
+                DoStmt d => [d.Block],
+                FnStmt f => [f.Body],
+                IfStmt i => [i.Then, i.Else],
+                ForStmt f => [f.Body],
+                _ => [],
+            };
+            foreach (var b in inner) if (b is not null) Lint(b, block);
+        }
     }
 
     public int BlockCount => _blocks.Count;
@@ -263,11 +308,21 @@ public sealed class Interpreter
     /// key) this is the click's run: that button returns clicked, and the effects
     /// it reaches are recorded. Without, effects are an error.
     /// </summary>
-    public FrameResult Run(object? data, IReadOnlyDictionary<string, object?> state, string? clicked = null)
+    public FrameResult Run(object? data, IReadOnlyDictionary<string, object?> state, string? clicked = null) =>
+        Run(data, state, clicked is null ? null : DocEvent.Click(clicked), null);
+
+    /// <summary>
+    /// Runs the whole document once, as <paramref name="host"/> has the time and the pointer. With
+    /// <paramref name="ev"/> this is that event's run: what it answers to returns true, and the effects
+    /// and states it reaches are recorded. Without, effects are an error.
+    /// </summary>
+    public FrameResult Run(object? data, IReadOnlyDictionary<string, object?> state, DocEvent? ev, HostNow? host)
     {
         _budget.Reset();
         _state = state;
-        _event = clicked;
+        _event = ev;
+        _host = host ?? new HostNow();
+        _boxIds.Clear();
         _occurrences.Clear();
         _inputs.Clear();
         _tabs.Clear();
@@ -280,6 +335,7 @@ public sealed class Interpreter
             Blocks = Enumerable.Range(0, _blocks.Count).Select(_ => new List<FrameNode>()).ToArray(),
             Errors = (DocError?[])_parseErrors.Clone(),
         };
+        _result.Warnings.AddRange(_lint);
         var root = new Scope(null, _ev.Builtins());
         var vars = new Dictionary<string, object?> { ["data"] = data };
         foreach (var (k, v) in Widgets()) vars[k] = v;
@@ -311,6 +367,7 @@ public sealed class Interpreter
             string type = t;
             env[type] = new NamedBuiltin((args, named) => Draw(type, args, named, null));
         }
+        env["color"] = env["colour"];
         env["call"] = new NamedBuiltin((args, named) =>
         {
             NeedEvent("call");
@@ -334,17 +391,59 @@ public sealed class Interpreter
             _result.Effects.Add(new Effect("respond", null, payload));
             return null;
         });
+        // The reader's own: put text on the clipboard, or save it as a file. Nothing leaves the reader's
+        // machine, so a contained document may do both.
+        env["copy"] = new Builtin(args =>
+        {
+            NeedEvent("copy");
+            _result.Effects.Add(new Effect("copy", null, Str(args.ElementAtOrDefault(0))));
+            return null;
+        });
+        env["download"] = new Builtin(args =>
+        {
+            NeedEvent("download");
+            string name = Str(args.ElementAtOrDefault(0));
+            if (name.Length == 0 || name.IndexOfAny(['/', '\\']) >= 0 || name.StartsWith('.'))
+                throw new DocError($"download() takes a file name, without folders: '{name}'");
+            _result.Effects.Add(new Effect("download", name, Str(args.ElementAtOrDefault(1))));
+            return null;
+        }, 2);
         // State (docs/two-layers.md): named values the document keeps, set only by an event.
         // An input's value is the state named by its key, so value() reads one not drawn.
         env["state"] = new Builtin(args =>
             _state.TryGetValue(Norm(args.ElementAtOrDefault(0)), out var v) ? v : args.ElementAtOrDefault(1), 2);
-        env["value"] = new Builtin(args => _state.GetValueOrDefault(Norm(args.ElementAtOrDefault(0))));
+        env["value"] = new Builtin(args =>
+            _state.TryGetValue(Norm(args.ElementAtOrDefault(0)), out var v) && v is not null ? v : args.ElementAtOrDefault(1), 2);
         env["set"] = new Builtin(args =>
         {
             NeedEvent("set");
             _result.Sets[Norm(args.ElementAtOrDefault(0))] = args.ElementAtOrDefault(1);
             return null;
         }, 2);
+        // Events beside a click (docs/reference.md, Events): each true only in the run of its event.
+        env["key"] = new Builtin(args =>
+        {
+            string name = DocEvent.KeyName(Str(args.ElementAtOrDefault(0)));
+            if (name == "") throw new DocError("key() takes the name of a key: \"space\", \"left\", \"k\", \"ctrl+z\"");
+            _result.Keys.Add(name);
+            return new Dictionary<string, object?> { ["pressed"] = _event is { Kind: "key" } e && e.Target == name };
+        });
+        env["changed"] = new Builtin(args => _event is { Kind: "change" } e && e.Target == Norm(args.ElementAtOrDefault(0)));
+        env["clock"] = new NamedBuiltin((args, named) =>
+        {
+            double every = named.TryGetValue("every", out var ev) && ev is double d ? d : 1;
+            if (!(every >= 0.016)) throw new DocError("clock(every:) takes seconds, at least 0.016 (sixty a second)");
+            _result.Every = Math.Min(_result.Every ?? every, every);
+            return _host.Now.ToUnixTimeMilliseconds() / 1000.0;
+        });
+        env["today"] = new Builtin(_ => _host.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), 0);
+        env["alarm"] = new Builtin(args =>
+        {
+            if (args.ElementAtOrDefault(0) is not double at)
+                return new Dictionary<string, object?> { ["rang"] = false };   // alarm(null): none set
+            _result.Alarms.Add(at);
+            return new Dictionary<string, object?> { ["rang"] = _event is { Kind: "alarm" } e && e.Target == DocEvent.AlarmName(at) };
+        });
         foreach (var n in Names) env[n] = n;
         env["slot"] = new NamedBuiltin((args, _) =>
         {
@@ -398,6 +497,7 @@ public sealed class Interpreter
             "input" => "",
             "toggle" => false,
             "checklist" => new List<object?>(),
+            "colour" => "#000000",
             _ => null,
         };
     }
@@ -416,7 +516,8 @@ public sealed class Interpreter
         }
 
         object? ret = null;
-        if (Inputs.Contains(type) || type is "list" or "tabs")
+        bool sorted = type == "table" && (Truthy(node.Props.GetValueOrDefault("sort")) || node.Props.GetValueOrDefault("page") is double);
+        if (Inputs.Contains(type) || type is "list" or "tabs" || sorted && node.Props.ContainsKey("id"))
         {
             // Labels are told apart without case, spaces or punctuation: two that differ only so are one input.
             string called = Str(node.Props.GetValueOrDefault("id") ?? node.Props.GetValueOrDefault("label"));
@@ -441,15 +542,41 @@ public sealed class Interpreter
         }
         else if (type == "button")
         {
-            string k = Norm(node.Props.GetValueOrDefault("label"));
+            // A button is told apart by its id, or its label and how many of that label came before it.
+            string k = Norm(node.Props.GetValueOrDefault("id") ?? node.Props.GetValueOrDefault("label"));
             int n = _occurrences.GetValueOrDefault(k);
             _occurrences[k] = n + 1;
             node.Key = $"{k}#{n}";
+            bool disabled = Truthy(node.Props.GetValueOrDefault("disabled"));
+            string? keyName = node.Props.GetValueOrDefault("key") is { } kk ? DocEvent.KeyName(Str(kk)) : null;
+            if (keyName is not null) { node.Props["key"] = keyName; if (!disabled) _result.Keys.Add(keyName); }
             ret = new Dictionary<string, object?>
             {
-                ["clicked"] = _event == node.Key && !Truthy(node.Props.GetValueOrDefault("disabled")),
+                ["clicked"] = !disabled && (_event is { Kind: "click" } c && c.Target == node.Key
+                    || keyName is not null && _event is { Kind: "key" } e && e.Target == keyName),
             };
         }
+        else if (type == "box" && node.Props.GetValueOrDefault("id") is { } boxId)
+        {
+            // A box with an id answers the pointer (docs/reference.md, Events).
+            string id = Str(boxId);
+            node.Key = id;
+            if (!_boxIds.Add(id)) _result.Warnings.Add($"box: two boxes have the id '{id}': the second does not answer the pointer");
+            double bx = 0, by = 0;
+            bool mine = _event is { Kind: "click" or "rclick" or "press" or "drag" or "release" } e && e.Reaches(id, out bx, out by);
+            ret = new Dictionary<string, object?>
+            {
+                ["hovered"] = _host.Hovered.Contains(id),
+                ["clicked"] = mine && _event!.Kind == "click",
+                ["rightClicked"] = mine && _event!.Kind == "rclick",
+                ["pressed"] = mine && _event!.Kind is "press" or "drag",
+                ["released"] = mine && _event!.Kind == "release",
+                ["x"] = mine ? bx : null, ["y"] = mine ? by : null,
+                ["dx"] = mine ? _event!.Dx : null, ["dy"] = mine ? _event!.Dy : null,
+            };
+        }
+
+        if (sorted) ret = SortAndPage(node);
 
         // Charts (docs/charts.md): their marks go in a plot, a series' points are numbers.
         if (type is "series" or "dots" or "rule" or "point" && _plots == 0)
@@ -457,13 +584,7 @@ public sealed class Interpreter
         if (type is "series" or "dots") Points(node);
         if (type == "rule" && node.Props.GetValueOrDefault("x") is null && node.Props.GetValueOrDefault("y") is null)
             throw new DocError("rule() takes x: or y:");
-        if (type == "bars")
-        {
-            if (node.Props.GetValueOrDefault("items") is not List<object?> bars)
-                throw new DocError("bars() takes a list of {label, value}");
-            if (bars.FirstOrDefault(b => b is not Dictionary<string, object?> r || !r.ContainsKey("value")) is { } bad)
-                throw new DocError($"bars(): each item is a {{label, value}} record, not {Str(bad)}");
-        }
+        CheckChart(node, _stack[^1]);
 
         // Tabs are an input whose value is the title of the tab that shows (the first, until one is
         // picked); only that tab's block runs.
@@ -509,6 +630,52 @@ public sealed class Interpreter
         return ret;
     }
 
+    // A table that sorts or pages is an input: its state is {sort, desc, page} (sort the index of a
+    // column, page from 1), and the rows it draws are sorted and cut here, so a frame is the page shown.
+    // A cell sorts by its number, else its text: a record cell by its value, text or badge.
+    private Dictionary<string, object?> SortAndPage(FrameNode node)
+    {
+        node.Key = Norm(node.Props.GetValueOrDefault("id") ?? "table");
+        var columns = node.Props.GetValueOrDefault("columns") as List<object?> ?? [];
+        var rows = node.Props.GetValueOrDefault("rows") as List<object?> ?? throw new DocError("table() takes rows: a list of lists of cells");
+        var st = _state.GetValueOrDefault(node.Key) as Dictionary<string, object?>;
+        int? by = st?.GetValueOrDefault("sort") is double c && c >= 0 && c < Math.Max(columns.Count, 1) ? (int)c : null;
+        bool desc = Truthy(st?.GetValueOrDefault("desc"));
+        _budget.Steps(rows.Count);
+        static object? Cell(object? row, int i)
+        {
+            var v = row is List<object?> cells ? cells.ElementAtOrDefault(i) : i == 0 ? row : null;
+            return v is Dictionary<string, object?> r ? r.GetValueOrDefault("value") ?? r.GetValueOrDefault("text") ?? r.GetValueOrDefault("badge") : v;
+        }
+        static int Order(object? a, object? b) => (a, b) switch
+        {
+            (null, null) => 0, (null, _) => 1, (_, null) => -1,
+            (double x, double y) => x.CompareTo(y),
+            (double, _) => -1, (_, double) => 1,
+            _ => string.Compare(Str(a), Str(b), StringComparison.OrdinalIgnoreCase),
+        };
+        // Empty cells last, whichever way it sorts.
+        var shown = by is int col
+            ? rows.OrderBy(r => Cell(r, col), Comparer<object?>.Create((a, b) => a is null || b is null ? Order(a, b) : desc ? Order(b, a) : Order(a, b))).ToList()
+            : rows;
+        int size = node.Props.GetValueOrDefault("page") is double p && p >= 1 ? (int)p : 0;
+        int pages = size == 0 ? 1 : Math.Max(1, (shown.Count + size - 1) / size);
+        int page = st?.GetValueOrDefault("page") is double pg ? Math.Clamp((int)pg, 1, pages) : 1;
+        if (size > 0) shown = shown.Skip((page - 1) * size).Take(size).ToList();
+        node.Props["rows"] = shown;
+        var value = new Dictionary<string, object?>
+        {
+            ["sort"] = by is int b ? (double)b : null, ["desc"] = desc, ["page"] = (double)page,
+        };
+        node.Props["value"] = value;
+        node.Props["pages"] = (double)pages;
+        node.Props["total"] = (double)rows.Count;
+        return new Dictionary<string, object?>(value)
+        {
+            ["column"] = by is int bc ? columns.ElementAtOrDefault(bc) : null, ["pages"] = (double)pages,
+        };
+    }
+
     // `card("x") { … }` : the call's arguments, then its block inside it. A fn of the
     // document's given a block draws it where it says slot().
     private object? WithBlock(Expr e, IReadOnlyList<Stmt> block, Scope s)
@@ -528,7 +695,10 @@ public sealed class Interpreter
         var args = call.Args.Select(a => _ev.Eval(a, s)).ToList();
         var named = new Dictionary<string, object?>();
         foreach (var (k, v) in call.Named) named[k] = _ev.Eval(v, s);
-        // In a layer, w and h are the box's size, known when it is drawn.
+        // In a layer, w and h are the box's size, known when it is drawn: a w or h of the document's is hidden there.
+        if (name == "layer")
+            foreach (var hidden in new[] { "w", "h" }.Where(s.Has))
+                _result.Warnings.Add($"layer: inside it {hidden} is the box's {(hidden == "w" ? "width" : "height")}, so the {hidden} outside it is hidden; give that one another name");
         var inner = name == "layer" ? s.Child(new() { ["w"] = new Dim("w"), ["h"] = new Dim("h") }) : s.Child();
         return Draw(name, args, named, () => Block(block, inner));
     }

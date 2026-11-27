@@ -1,0 +1,15 @@
+{
+ "name": "builtin-dates-error",
+ "source": "text(weekday(\"2026-02-30\"))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "'2026-02-30' is not a date: February 2026 has 28 days"
+  }
+ ]
+}

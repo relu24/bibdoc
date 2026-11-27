@@ -21,7 +21,7 @@ public static class Lexer
     private static readonly HashSet<string> After =
         ["+", "-", "*", "/", "%", "==", "!=", "===", "!==", "<", "<=", ">", ">=", "&&", "||", "??", "?", ":", "=>", ",", "=", "(", "[", "."];
     private static readonly HashSet<string> Before =
-        [".", "?.", "?", ":", "&&", "||", "??", "+", "*", "/", "%", "==", "!=", "===", "!==", "<=", ">=", ")", "]", "=>"];
+        [".", "?.", "?", ":", "&&", "||", "??", "+", "*", "/", "%", "==", "!=", "===", "!==", "<", "<=", ">", ">=", ")", "]", "=>"];
 
     public static List<Tok> Tokenize(string src, bool keepNewlines = false)
     {

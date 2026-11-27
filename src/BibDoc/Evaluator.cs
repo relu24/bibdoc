@@ -47,6 +47,12 @@ public sealed class Budget
         if (--_left < 0) throw new DocError("step budget exhausted");
     }
 
+    /// <summary>A builtin's work: n steps at once.</summary>
+    public void Steps(int n)
+    {
+        if ((_left -= n) < 0) throw new DocError("step budget exhausted");
+    }
+
     /// <summary>Before building or going through that many values.</summary>
     public void Size(long n)
     {
@@ -508,8 +514,27 @@ public sealed class Evaluator(Budget budget)
 
     // A number as people read it: 1,234,567.5. With digits, that many decimals, kept; without, up to
     // two, trailing zeros dropped. compact: 1.2k, 3.4M, 5.6B (up to one decimal, unless digits says).
-    // sign: a + before a positive number.
-    public static string Fmt(double x, int? digits, bool compact, bool sign)
+    // sign: a + before a positive number. currency: two decimals unless digits says, $ £ € before
+    // the number for USD, GBP, EUR, any other code after it ("1,200.00 DKK"). unit: after the
+    // number, with a space when it starts with a letter ("12.5 kg", "40%").
+    public static string Fmt(double x, int? digits, bool compact, bool sign, string? currency = null, string? unit = null)
+    {
+        string text;
+        if (string.IsNullOrEmpty(currency) || !double.IsFinite(x)) text = Number(x, digits, compact, sign);
+        else
+        {
+            string code = currency.Trim().ToUpperInvariant();
+            string amount = Number(Math.Abs(x), digits ?? (compact ? null : 2), compact, false);
+            bool zero = amount.Trim('0', '.', ',').Length == 0 || amount.TrimEnd('k', 'M', 'B', 'T').Trim('0', '.', ',').Length == 0;
+            string pre = zero ? "" : x < 0 ? "-" : sign ? "+" : "";
+            string? symbol = code switch { "USD" => "$", "GBP" => "£", "EUR" => "€", _ => null };
+            text = symbol is not null ? pre + symbol + amount : pre + amount + " " + code;
+        }
+        if (string.IsNullOrEmpty(unit)) return text;
+        return text + (char.IsLetter(unit[0]) ? " " : "") + unit;
+    }
+
+    private static string Number(double x, int? digits, bool compact, bool sign)
     {
         if (double.IsNaN(x)) return "NaN";
         if (double.IsInfinity(x)) return x > 0 ? "∞" : "-∞";
@@ -546,7 +571,40 @@ public sealed class Evaluator(Budget budget)
         ["Number"] = new Builtin(a => Num(a.ElementAtOrDefault(0))),
         ["Infinity"] = double.PositiveInfinity,
         ["fmt"] = new NamedBuiltin((a, named) => Fmt(Num(a.ElementAtOrDefault(0)), a.Count > 1 ? (int?)Num(a[1]) : null,
-            Truthy(named.GetValueOrDefault("compact")), Truthy(named.GetValueOrDefault("sign")))),
+            Truthy(named.GetValueOrDefault("compact")), Truthy(named.GetValueOrDefault("sign")),
+            named.GetValueOrDefault("currency") is { } cur ? Str(cur) : null, named.GetValueOrDefault("unit") is { } u ? Str(u) : null)),
+        ["range"] = new Builtin(a => Ranges.Range(a, budget), 2),
+        // Dates: ISO text, "YYYY-MM-DD".
+        ["date"] = new Builtin(a => a.Count == 1 ? Dates.Iso("date", Dates.Parse("date", a[0]))
+            : Dates.Make(a.ElementAtOrDefault(0), a.ElementAtOrDefault(1) ?? 1d, a.ElementAtOrDefault(2) ?? 1d), 3),
+        ["addDays"] = new Builtin(a => Dates.Iso("addDays", Dates.Parse("addDays", a.ElementAtOrDefault(0)) + Dates.Whole("addDays", "the number of days", a.ElementAtOrDefault(1))), 2),
+        ["addMonths"] = new Builtin(a => Dates.AddMonths(a.ElementAtOrDefault(0), a.ElementAtOrDefault(1)), 2),
+        ["daysBetween"] = new Builtin(a => (double)(Dates.Parse("daysBetween", a.ElementAtOrDefault(1)) - Dates.Parse("daysBetween", a.ElementAtOrDefault(0))), 2),
+        ["weekday"] = new Builtin(a => (double)Dates.Weekday(Dates.Parse("weekday", a.ElementAtOrDefault(0)))),
+        ["dateParts"] = new Builtin(a => { budget.Size(5); return Dates.Parts(a.ElementAtOrDefault(0)); }),
+        ["fmtDate"] = new Builtin(a =>
+        {
+            string pattern = a.Count > 1 ? Str(a[1]) : "YYYY-MM-DD";
+            budget.Size(pattern.Length * 4L);
+            return Dates.Format(a.ElementAtOrDefault(0), pattern);
+        }, 2),
+        ["workdays"] = new NamedBuiltin((a, named) => Dates.Workdays(a.ElementAtOrDefault(0), a.ElementAtOrDefault(1),
+            named.GetValueOrDefault("skip") ?? a.ElementAtOrDefault(2), budget)),
+        // Randomness from a seed: the same every frame and everywhere.
+        ["random"] = new Builtin(a => Seeded.Random("random", a.ElementAtOrDefault(0), a.ElementAtOrDefault(1)), 2),
+        ["shuffle"] = new Builtin(a => Seeded.Shuffle("shuffle", a.ElementAtOrDefault(0), null, a.ElementAtOrDefault(1), budget), 2),
+        ["sample"] = new Builtin(a => Seeded.Shuffle("sample", a.ElementAtOrDefault(0), a.ElementAtOrDefault(1) ?? 1d, a.ElementAtOrDefault(2), budget), 3),
+        // Colours: hex text, "#rrggbb".
+        ["hsl"] = new Builtin(a => Colours.FromHsl(Num(a.ElementAtOrDefault(0)), Num(a.ElementAtOrDefault(1)), Num(a.ElementAtOrDefault(2))), 3),
+        ["rgb"] = new Builtin(a => Colours.Hex(Num(a.ElementAtOrDefault(0)), Num(a.ElementAtOrDefault(1)), Num(a.ElementAtOrDefault(2))), 3),
+        ["colourOf"] = new Builtin(a => { budget.Size(7); return Colours.Of(a.ElementAtOrDefault(0)); }),
+        ["colorOf"] = new Builtin(a => { budget.Size(7); return Colours.Of(a.ElementAtOrDefault(0)); }),
+        ["mix"] = new Builtin(a => Colours.Mix(a.ElementAtOrDefault(0), a.ElementAtOrDefault(1), a.ElementAtOrDefault(2)), 3),
+        ["lighten"] = new Builtin(a => Colours.Lighten("lighten", a.ElementAtOrDefault(0), a.ElementAtOrDefault(1), 1), 2),
+        ["darken"] = new Builtin(a => Colours.Lighten("darken", a.ElementAtOrDefault(0), a.ElementAtOrDefault(1), -1), 2),
+        ["luminance"] = new Builtin(a => Colours.Luminance(Colours.Need("luminance", a.ElementAtOrDefault(0)))),
+        ["contrast"] = new Builtin(a => Colours.Contrast(Colours.Need("contrast", a.ElementAtOrDefault(0)), Colours.Need("contrast", a.ElementAtOrDefault(1))), 2),
+        ["readable"] = new Builtin(a => Colours.Readable(a.ElementAtOrDefault(0))),
         ["fade"] = new Builtin(a => $"{Str(a.ElementAtOrDefault(0))}@{NumStr(a.Count > 1 ? Num(a[1]) : 0.15)}", 2),
         ["Math"] = new Dictionary<string, object?>
         {

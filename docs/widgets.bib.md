@@ -9,6 +9,10 @@ data:
     - { id: t2, title: Review the numbers, owner: Ben, status: open }
     - { id: t3, title: Send to the team, owner: Cleo, status: blocked }
   sales: [{ label: North, value: 42 }, { label: South, value: 31 }, { label: East, value: 18 }, { label: West, value: 9 }]
+  weeks:
+    - { name: Week 1, read: 3, run: 2, write: 1 }
+    - { name: Week 2, read: 4, run: 1, write: 3 }
+    - { name: Week 3, read: 2, run: 3, write: 2 }
 ---
 # bib widgets and components
 
@@ -37,13 +41,14 @@ divider()
 text("Under a divider.")
 ```
 
-`stat` is a big number, `progress` a bar towards a maximum, `chips` small pills.
+`stat` is a big number, `progress` a bar towards a maximum, `chips` small pills. A stat's
+`delta` is a change in percent, drawn ▲ or ▼, and its `spark` a small line of values.
 
 ```bib
 row {
-  stat("Revenue", 48200, unit: "EUR")
+  stat("Revenue", 48200, unit: "EUR", delta: 12.4, spark: [31, 35, 33, 38, 41, 40, 46, 48])
   stat("Growth", 12.4, unit: "%", tone: success)
-  stat("Churn", 3.1, unit: "%", tone: danger)
+  stat("Churn", 3.1, unit: "%", tone: danger, delta: -0.8)
 }
 progress("Done", 64)
 progress("Tickets closed", 18, max: 25)
@@ -115,7 +120,8 @@ steps {
 ## Charts
 
 `plot` draws its `series`, `dots`, `rule`s and `point`s on axes it works out; `bars` draws a
-bar per item. A curve is one call however many points it has.
+bar per item. A curve is one call however many points it has. Move the pointer over a plot to
+read its series at that x.
 
 ```bib
 let ts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
@@ -129,6 +135,33 @@ plot(y: [0, 100], height: 200, xLabel: "week", yLabel: "% adopted") {
   point(half, grown[half], label: "week {half}")
 }
 bars(data.sales, unit: "units")
+```
+
+Series with the same `stack` add up, each filled from the one below; `bars(…, stack: true)`
+lays an item's `parts` end to end. A `tone` may be a hex colour.
+
+```bib
+let ys = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+plot(height: 180, xLabel: "year", yLabel: "EUR") {
+  series("Interest", ys, ys.map(y => y * 1400), tone: warning, stack: "paid")
+  series("Principal", ys, ys.map(y => y * 900 + y * y * 90), stack: "paid")
+}
+bars(data.weeks.map(w => ({label: w.name, parts: [
+  {label: "Read", value: w.read}, {label: "Run", value: w.run}, {label: "Write", value: w.write, tone: "#8E6BD8"}]})), stack: true)
+```
+
+`pie` draws slices of a whole, a donut with `hole:`, and a legend of values and shares;
+`heatmap` a grid of cells shaded by value, column by column (a week a column, as GitHub's).
+
+```bib
+row {
+  pie(data.sales, hole: 0.6, label: "{sum(data.sales, s => s.value)}\nunits", height: 140)
+  pie([{label: "Rent", value: 1200}, {label: "Food", value: 450}, {label: "Other", value: 210}], height: 140, unit: "EUR")
+}
+let days = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+  28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]
+heatmap(days.map(d => d % 9 == 4 ? null : (d * d + d) % 5), rows: 7, tone: success,
+  labels: {x: ["Jan", "", "", "", "Feb"], y: ["Mon", "", "Wed", "", "Fri", "", ""]})
 ```
 
 ## Inputs
@@ -208,10 +241,84 @@ let view = tabs("View") {
 text("Showing {view}. fmt() writes numbers as people read them.", tone: muted)
 ```
 
+A `colour` input opens a picker and returns a hex; the colour builtins work from it.
+
+```bib
+let base = colour("Base colour", value: "#2f6fd0", swatches: ["#c2367a", "#2f8f5b", "#e39a00"])
+let c = colourOf(base)
+box(dir: "row", gap: 8) {
+  for l in [92, 75, 55, 35, 20] {
+    let fill = hsl(c.h, c.s, l)
+    box(width: 64, height: 40, radius: 6, background: fill, padding: 6) { text(fill, size: sm, color: readable(fill)) }
+  }
+}
+text("{base} on white: {fmt(contrast(base, "#ffffff"), 2)} : 1", tone: muted)
+```
+
+A table with an `id` and `sort: true` sorts by the head clicked; `page:` cuts it into pages, and
+`height:` scrolls its rows under its heads.
+
+```bib
+let rows = data.sales.map(s => [s.label, s.value, {text: fmt(s.value * 120, currency: "USD"), value: s.value * 120}])
+let t = table(["Region", "Orders", "Revenue"], rows, id: "regions", sort: true, page: 3, align: ["start", "end", "end"])
+text("Sorted by {t.column ?? "nothing yet"}, page {t.page} of {t.pages}", tone: muted)
+```
+
+## Events
+
+A box with an `id` answers the pointer: `clicked`, `rightClicked`, `hovered`, and `pressed` with
+where the pointer is (`x`, `y`) and how far it moved (`dx`, `dy`). `key()` takes a key, and a
+button's `key:` presses it. Each is true only in the run of its event, where `set` may run.
+
+```bib
+let lit = state("lit", [])
+let flags = state("flags", [])
+box(dir: "row", gap: 6) {
+  for i in range(8) {
+    let on = lit.includes(i)
+    let cell = box(id: "cell-{i}", width: 40, height: 40, radius: 8, border: 1, borderColor: border,
+      background: on ? accent : flags.includes(i) ? fade(warning, 0.5) : raised,
+      hover: {borderColor: ink}, tip: "Cell {i + 1}: click, or right-click to flag")
+    if cell.clicked { set("lit", on ? lit.filter(x => x != i) : [...lit, i]) }
+    if cell.rightClicked { set("flags", flags.includes(i) ? flags.filter(x => x != i) : [...flags, i]) }
+  }
+}
+let at = state("at", 0)
+if key("right").pressed { set("at", min([at + 1, 7])) }
+if key("left").pressed { set("at", max([at - 1, 0])) }
+row(fit: true) {
+  if button("Clear", key: "c", style: ghost).clicked { set("lit", []); set("flags", []) }
+  text("{lit.length} lit, {flags.length} flagged; ← → move the marker: {at + 1}", tone: muted)
+}
+```
+
+`clock(every:)` reads the time and draws again that often; `alarm(at)` rings once when its time
+comes; `today()` is the date.
+
+```bib
+let now = clock(every: 0.1)
+let ends = state("ends", null)
+let left = ends == null ? 10 : max([0, ends - now])
+box(dir: "row", gap: 16, align: center, height: 90) {
+  box(width: 84, height: 84) {
+    layer {
+      arc(42, 42, 34, 0, 1, color: fade(accent, 0.2), width: 8)
+      arc(42, 42, 34, 0, left / 10, color: accent, width: 8, cap: "round")
+      label(42, 42, fmt(left, 1), align: center, size: lg)
+    }
+  }
+  column {
+    if button(ends == null ? "Start ten seconds" : "Again", style: primary, key: "space").clicked { set("ends", now + 10) }
+    text("Today is {fmtDate(today(), "dddd D MMMM")}. Rang {state("rang", 0)} times.", tone: muted)
+  }
+}
+if alarm(ends).rang { set("rang", state("rang", 0) + 1) }
+```
+
 ## Your own pieces
 
-There is no chart widget. Charts and anything else are built from the primitives `box`,
-styled `text` and `layer` (with `rect`, `circle`, `line` and `label`), wrapped in a `fn`.
+What no widget draws is built from the primitives `box`, styled `text` and `layer` (with
+`rect`, `circle`, `line`, `label`, `arc` and `path`), wrapped in a `fn`.
 
 ```bib
 fn bar(label, value, top, tone: accent) {
@@ -242,6 +349,25 @@ box(width: fill, height: 120, radius: 8, background: raised, border: 1, borderCo
     rect(w / 2 - 30, h / 2 - 30, 60, 60, fill: fade(success, 0.3), radius: 8)
     circle(w * 3 / 4, h / 2, 30, color: danger, width: 3)
     label(w / 2, h - 12, "rect, circle, line and label in a layer", size: sm, color: muted, align: center)
+  }
+}
+
+let done = slider("Done", 0, 1, value: 0.68, step: 0.01)
+box(dir: "row", gap: 16) {
+  box(width: 120, height: 120) {
+    layer {
+      arc(w / 2, h / 2, 48, 0, 1, color: border, width: 10)
+      arc(w / 2, h / 2, 48, 0, done, width: 10, cap: "round")
+      label(w / 2, h / 2, "{round(done * 100)}%", size: lg, weight: bold, align: center)
+    }
+  }
+  box(width: fill, height: 120, radius: 8, background: raised) {
+    layer {
+      path([[24, 30], [w / 2, 30], [w / 2, h - 30], [w - 40, h - 30]], color: ink, width: 1.5, arrow: "end")
+      path([[w - 70, 20], [w - 58, 32], [w - 70, 44], [w - 82, 32]], fill: danger, closed: true)
+      line(w * 0.3, 0, w * 0.3, h, color: warning, width: 2, dash: [5, 4])
+      label(w * 0.3 + 6, 14, "today", size: sm, color: warning)
+    }
   }
 }
 ```

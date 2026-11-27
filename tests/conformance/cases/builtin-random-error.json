@@ -1,0 +1,15 @@
+{
+ "name": "builtin-random-error",
+ "source": "text(shuffle(\"abc\", 1).join(\"\"))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "shuffle(): the first argument is a list"
+  }
+ ]
+}

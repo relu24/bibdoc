@@ -1,0 +1,15 @@
+{
+ "name": "builtin-lambda-record-error",
+ "source": "let ids = [1, 2].map(t => {id: t})\ntext(\"{ids}\")\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "to return a record, put it in parentheses"
+  }
+ ]
+}

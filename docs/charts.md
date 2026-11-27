@@ -1,6 +1,9 @@
-# Charts: `plot` and `bars`
+# Charts: `plot`, `bars`, `pie` and `heatmap`
 
-**Status:** built: the interpreter and bibmd draw all six calls. The epidemic showcase is rewritten with them (below).
+**Status:** built: the interpreter and bibmd draw all of them. The epidemic showcase is rewritten with
+`plot` (below). Stacks, `pie`, `heatmap`, `stat`'s `delta` and `spark`, hex tones, the plot's hover,
+and `arc`, `path` and dashes in a layer followed from the ten tools in bibmd's `samples/tools`
+(their `gaps/` notes: the loan calculator, the habit tracker, the dashboard, the focus timer, the Gantt chart).
 
 ## Why
 
@@ -68,6 +71,62 @@ the value written at its end with `fmt`. `dir: "row"` (the default) lays them ac
 the agent window's `bars` block does; `dir: "column"` stands them up under their labels.
 `max` defaults to the largest value. It is not a container and returns nothing.
 
+## Stacks, `pie`, `heatmap`
+
+```bib
+plot(xLabel: "year") {
+  series("Interest", years, interest, tone: warning, stack: "money")   // from the axis
+  series("Principal", years, principal, stack: "money")               // from the top of Interest
+}
+bars(weeks.map(w => ({label: w.name, parts: w.habits})), stack: true)  // parts: [{label, value, tone?}]
+pie([{label: "Principal", value: 420000}, {label: "Interest", value: 535687, tone: warning}],
+    hole: 0.6, label: "56%\ninterest")
+heatmap(done, rows: 7, tone: habit.color, labels: {x: months, y: ["Mon", "", "Wed", "", "Fri", "", ""]})
+```
+
+- **`series(…, stack: "name")`**: series sharing a stack add up point by point, so they share
+  their xs (an error otherwise). Each is a band from the top of the one before it to its own top,
+  filled nearly opaque, so the bands do not blend as overlapping fills did. The y axis fits the
+  sum; the hover shows each series' own value.
+- **`bars(items, stack: true)`**: an item is `{label, parts: [{label, value, tone?}]}`, its parts
+  end to end and its total written after it. A part without a tone takes the tone its label took
+  before, so "Read" is one colour in every bar, and the legend lists the part labels.
+- **`pie(items, hole:, height:, label:, unit:)`**: slices from the top, clockwise, a sliver between
+  them; `hole` is a share of the radius (0 a pie, 0.6 a donut), `label` is written in the hole, its
+  first line large. The legend gives each value with `fmt` and its share in percent; it stands
+  beside the pie, or under it where the width is short.
+- **`heatmap(values, columns:, rows:, tone:, max:, labels:, gap:)`**: square cells, column by column
+  (value `i` in column `i / rows`, row `i % rows`, as GitHub draws a year of contributions), each
+  shaded from a faint tint of the tone at 0 to the tone at `max`; `null` is an empty cell. The width
+  sets the cell, 28 px at most. A habit tracker's four years of 365 days drew some 2,200 `rect`s,
+  half the step budget; four heatmaps now cost what computing their values costs.
+- **`tone:`** on any of them, and on series, dots and a stat, is a tone or a hex colour.
+- **`stat(label, value, delta:, spark:)`**: `delta` a change in percent drawn ▲ green or ▼ red
+  beside the number, `spark` a list drawn as a small line under it.
+
+## Under the pointer
+
+bibmd draws a cursor at the x of the series nearest the pointer and a tip listing each series'
+label and its y there (written with `fmt`). It is drawing, not state: the document does not see it,
+and there is no prop. A plot whose series have different xs lists those with a point at that x.
+
+## In a layer: `arc`, `path`, dashes
+
+```bib
+box(width: 140, height: 140) { layer {
+  arc(w / 2, h / 2, 56, 0, 1, color: border, width: 12)
+  arc(w / 2, h / 2, 56, 0, done, width: 12, cap: "round")         // a progress ring
+} }
+path([[x1, y1], [mx, y1], [mx, y2], [x2, y2]], color: ink, width: 1.5, arrow: "end")
+path([[cx, cy - 9], [cx + 9, cy], [cx, cy + 9], [cx - 9, cy]], fill: danger, closed: true)
+line(x, 0, x, h, color: warning, width: 2, dash: [4, 3])
+```
+
+Angles are turns (0 the top, clockwise), as a progress is a share. A path's points take `w` and `h`
+as the other shapes do: `[w / 2, h - 10]` is a point whose place is worked out when the box is drawn.
+A focus timer's ring was 72 short `line`s; a Gantt chart's arrows five `line`s each, its diamonds 17,
+its dashed today line 40.
+
 ## What it replaces in the showcases
 
 | Document | Today | With charts |
@@ -116,8 +175,11 @@ thousands. Two things the rewrite showed:
 
 ## Open
 
-- **Heat maps.** Gradient descent drew a 28 × 16 grid of `rect`s. A `grid(xs, ys, values)`
-  series would be the next chart; it is left out until a second document needs one.
+- **Heat maps over x and y.** Gradient descent drew a 28 × 16 grid of `rect`s over two axes.
+  `heatmap` draws cells, not axes; a `grid(xs, ys, values)` mark in a plot is left out until a
+  second document needs one.
+- **Hover as state.** A document cannot read what the pointer is over (`plot(…)` returning
+  `{hovered}`), nor click a cell of a heatmap. Not until events (`two-layers.md`).
 - **Dates on an axis.** bib has no dates; a series over days uses day numbers. When dates
   arrive (`proposal.md`, number and date formatting), `x` takes them.
 - **Clicking a point** to set state, as a slider does. Not until events (`two-layers.md`).

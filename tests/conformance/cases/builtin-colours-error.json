@@ -1,0 +1,15 @@
+{
+ "name": "builtin-colours-error",
+ "source": "text(contrast(accent, \"#ffffff\"))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "'accent' is not a colour"
+  }
+ ]
+}

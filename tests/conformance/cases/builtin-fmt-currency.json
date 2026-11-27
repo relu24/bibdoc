@@ -1,0 +1,64 @@
+{
+ "name": "builtin-fmt-currency",
+ "source": "text(fmt(2654.69, currency: \"USD\"))\ntext(fmt(-1234.5, currency: \"EUR\"))\ntext(fmt(1200, currency: \"DKK\"))\ntext(fmt(99.5, 0, currency: \"gbp\"))\ntext(fmt(-0.001, currency: \"USD\"))\ntext(fmt(3456789, compact: true, currency: \"USD\"))\ntext(fmt(25, sign: true, currency: \"SEK\"))\ntext(fmt(12.5, unit: \"kg\"))\ntext(fmt(40, unit: \"%\"))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "$2,654.69",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "-€1,234.50",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "1,200.00 DKK",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "£100",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "$0.00",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "$3.5M",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "+25.00 SEK",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "12.5 kg",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "40%",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

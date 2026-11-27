@@ -1,0 +1,15 @@
+{
+ "name": "builtin-dates-error-format",
+ "source": "text(addDays(\"27/11/2026\", 1))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "write it \"YYYY-MM-DD\""
+  }
+ ]
+}

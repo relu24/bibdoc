@@ -192,6 +192,13 @@ public sealed class Parser(List<Tok> toks, string src)
         }
     }
 
+    // Between two parameters: a comma, or say what is missing.
+    private void Separator(string what)
+    {
+        if (At(",")) { Next(); return; }
+        Fail($"expected ',' between {what}, found '{Peek().Value}'");
+    }
+
     // x => expr, or x => { let a = …; return … }
     private Lambda ArrowBody(List<string> parameters)
     {
@@ -213,6 +220,8 @@ public sealed class Parser(List<Tok> toks, string src)
                 Next();
                 body.Add(new BodyStmt(null, Expression()));
             }
+            else if (body.Count == 0 && (At("...") || Peek().Kind is TokKind.Name or TokKind.String && (Peek(1).Is(":") || Peek(1).Is(","))))
+                Fail("after =>, a { starts a function body, not a record; to return a record, put it in parentheses: x => ({ … })");
             else Fail("a function body holds only `let x = …` and `return …`");
         }
         Expect("}"); _depth--;
@@ -248,14 +257,16 @@ public sealed class Parser(List<Tok> toks, string src)
         {
             if (ArrowParams())
             {
-                Next();
+                Next(); _depth++;
                 var ps = new List<string>();
                 while (!At(")"))
                 {
-                    ps.Add(Next().Value);
-                    if (At(",")) Next();
+                    var p = Next();
+                    if (p.Kind != TokKind.Name) Fail("expected a parameter's name", p);
+                    ps.Add(p.Value);
+                    if (!At(")")) Separator("parameters");
                 }
-                Next();
+                Next(); _depth--;
                 Expect("=>");
                 return ArrowBody(ps);
             }
@@ -294,7 +305,8 @@ public sealed class Parser(List<Tok> toks, string src)
                 if (k.Kind is not (TokKind.Name or TokKind.String)) Fail("expected a key in an object", k);
                 string key = k.Kind == TokKind.Name ? k.Value : Unescape(k.Value[1..^1]);
                 if (At(":")) { Next(); pairs.Add((key, Expression())); }
-                else pairs.Add((key, new NameRef(key)));
+                else if (k.Kind == TokKind.Name) pairs.Add((key, new NameRef(key)));
+                else Fail($"a key in quotes needs a value: {k.Value}: …");
                 if (!At("}")) Expect(",");
             }
             Expect("}"); _depth--;
@@ -415,21 +427,23 @@ public sealed class Parser(List<Tok> toks, string src)
         if (t.Kind == TokKind.Name && t.Value is "fn" or "function")
         {
             Next();
-            string name = Next().Value;
+            var name = Next();
+            if (name.Kind != TokKind.Name) Fail($"expected a name after {t.Value}", name);
             Expect("(");
             _depth++;
             var ps = new List<(string, Expr?)>();
             while (!At(")"))
             {
-                string p = Next().Value;
+                var p = Next();
+                if (p.Kind != TokKind.Name) Fail("expected a parameter's name", p);
                 Expr? fallback = null;
                 if (At(":") || At("=")) { Next(); fallback = Expression(); }
-                ps.Add((p, fallback));
-                if (At(",")) Next();
+                ps.Add((p.Value, fallback));
+                if (!At(")")) Separator("parameters");
             }
             Expect(")");
             _depth--;
-            return new FnStmt(name, ps, Block(), pos);
+            return new FnStmt(name.Value, ps, Block(), pos);
         }
         if (t.Kind == TokKind.Name && t.Value == "return")
         {

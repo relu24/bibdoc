@@ -1,0 +1,114 @@
+{
+ "name": "builtin-dates",
+ "source": "text(date(2026, 13, 1))\ntext(date(2024, 3, 0))\ntext(date(2026, 1, 32))\ntext(date(2026, -1, 15))\ntext(date(\"2026-11-27\"))\ntext(addDays(\"2026-11-27\", 40))\ntext(addDays(\"2024-03-01\", -1))\ntext(addMonths(\"2026-01-31\", 1))\ntext(addMonths(\"2024-01-31\", 1))\ntext(addMonths(\"2026-03-31\", -13))\ntext(\"{daysBetween(\"2026-01-01\", \"2026-11-27\")}\")\ntext(\"{daysBetween(\"2026-11-27\", \"2000-02-29\")}\")\ntext(\"{weekday(\"2026-11-27\")} {weekday(\"2026-11-29\")} {weekday(\"1970-01-01\")}\")\nlet p = dateParts(\"2024-12-31\")\ntext(\"{p.year} {p.month} {p.day} {p.weekday} {p.yearDay}\")\ntext(fmtDate(\"2026-11-16\", \"ddd D MMM YYYY\"))\ntext(fmtDate(\"2026-03-05\", \"dddd, MMMM D\"))\ntext(fmtDate(\"2027-01-09\", \"DD/MM/YY\"))\ntext(fmtDate(\"2026-07-04\", \"[Due] D.M.\"))\ntext([\"2026-12-01\", \"2026-02-03\", \"2025-12-31\"].sort().join(\" \"))\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "2027-01-01",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2024-02-29",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-02-01",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2025-11-15",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-11-27",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2027-01-06",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2024-02-29",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-02-28",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2024-02-29",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2025-02-28",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "330",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "-9768",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "5 7 4",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2024 12 31 2 366",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "Mon 16 Nov 2026",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "Thursday, March 5",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "09/01/27",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "Due 4.7.",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2025-12-31 2026-02-03 2026-12-01",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

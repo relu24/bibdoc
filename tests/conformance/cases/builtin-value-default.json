@@ -1,0 +1,42 @@
+{
+ "name": "builtin-value-default",
+ "source": "let shown = value(\"Name\", \"nobody\")\ntext(\"Hello {shown}\")\nif state(\"page\", 1) == 2 { input(\"Name\") }\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "Hello nobody",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "op": "set",
+   "key": "name",
+   "value": "Ada"
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "Hello Ada",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

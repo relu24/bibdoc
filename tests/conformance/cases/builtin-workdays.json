@@ -1,0 +1,58 @@
+{
+ "name": "builtin-workdays",
+ "source": "text(workdays(\"2026-11-27\", 1))\ntext(workdays(\"2026-11-27\", 5))\ntext(workdays(\"2026-12-22\", 4, skip: data.holidays))\ntext(workdays(\"2027-01-04\", -2, skip: data.holidays))\ntext(workdays(\"2026-11-28\", 0))\n",
+ "data": {
+  "holidays": [
+   "2026-12-24",
+   "2026-12-25",
+   "2026-12-31",
+   "2027-01-01"
+  ]
+ },
+ "steps": [
+  {
+   "op": "session",
+   "data": {
+    "holidays": [
+     "2026-12-24",
+     "2026-12-25",
+     "2026-12-31",
+     "2027-01-01"
+    ]
+   }
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "2026-11-30",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-12-04",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-12-30",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-12-29",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2026-11-28",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

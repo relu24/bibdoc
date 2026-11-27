@@ -1,0 +1,15 @@
+{
+ "name": "builtin-range-error",
+ "source": "for i in range(1, 5, 0) { text(\"{i}\") }\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "error": "range(): the step cannot be 0"
+  }
+ ]
+}

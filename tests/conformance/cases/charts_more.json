@@ -1,0 +1,231 @@
+{
+ "name": "charts_more",
+ "source": "let spend = [{label: \"Rent\", value: 1200}, {label: \"Food\", value: 450, tone: \"#8E6BD8\"}]\npie(spend, hole: 0.6, label: \"{round(100 * spend[0].value / sum(spend, s => s.value))}%\\nrent\")\nlet ms = [0, 1, 2]\nplot {\n  series(\"Interest\", ms, ms.map(m => m * 10), stack: \"money\")\n  series(\"Principal\", ms, ms.map(m => 30 - m * 10), stack: \"money\")\n}\nbars(data.weeks.map(w => ({label: w.name, parts: w.done})), stack: true)\nheatmap([0, 1, null, 3], rows: 2, tone: success, labels: {x: [\"W1\", \"W2\"], y: [\"am\", \"pm\"]})\nstat(\"Revenue\", 48200, delta: -3.5, spark: [5, 4, 6])\nbox(width: 120, height: 120) {\n  layer {\n    arc(w / 2, h / 2, 50, 0, 0.25 * 3, width: 10, cap: \"round\")\n    path([[0, h], [w / 2, 0], [w, h]], color: ink, arrow: \"end\", dash: [4, 2])\n  }\n}\n",
+ "data": {
+  "weeks": [
+   {
+    "name": "Mon",
+    "done": [
+     {
+      "label": "Read",
+      "value": 2
+     },
+     {
+      "label": "Run",
+      "value": 1
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "op": "session",
+   "data": {
+    "weeks": [
+     {
+      "name": "Mon",
+      "done": [
+       {
+        "label": "Read",
+        "value": 2
+       },
+       {
+        "label": "Run",
+        "value": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "pie",
+      "items": [
+       {
+        "label": "Rent",
+        "value": 1200
+       },
+       {
+        "label": "Food",
+        "value": 450,
+        "tone": "#8E6BD8"
+       }
+      ],
+      "hole": 0.6,
+      "label": "73%\nrent",
+      "children": []
+     },
+     {
+      "type": "plot",
+      "children": [
+       {
+        "type": "series",
+        "label": "Interest",
+        "xs": [
+         0,
+         1,
+         2
+        ],
+        "ys": [
+         0,
+         10,
+         20
+        ],
+        "stack": "money",
+        "children": []
+       },
+       {
+        "type": "series",
+        "label": "Principal",
+        "xs": [
+         0,
+         1,
+         2
+        ],
+        "ys": [
+         30,
+         20,
+         10
+        ],
+        "stack": "money",
+        "children": []
+       }
+      ]
+     },
+     {
+      "type": "bars",
+      "items": [
+       {
+        "label": "Mon",
+        "parts": [
+         {
+          "label": "Read",
+          "value": 2
+         },
+         {
+          "label": "Run",
+          "value": 1
+         }
+        ]
+       }
+      ],
+      "stack": true,
+      "children": []
+     },
+     {
+      "type": "heatmap",
+      "values": [
+       0,
+       1,
+       null,
+       3
+      ],
+      "rows": 2,
+      "columns": 2,
+      "tone": "success",
+      "labels": {
+       "x": [
+        "W1",
+        "W2"
+       ],
+       "y": [
+        "am",
+        "pm"
+       ]
+      },
+      "children": []
+     },
+     {
+      "type": "stat",
+      "label": "Revenue",
+      "value": 48200,
+      "delta": -3.5,
+      "spark": [
+       5,
+       4,
+       6
+      ],
+      "children": []
+     },
+     {
+      "type": "box",
+      "width": 120,
+      "height": 120,
+      "children": [
+       {
+        "type": "layer",
+        "children": [
+         {
+          "type": "arc",
+          "cx": {
+           "dim": "w",
+           "k": 0.5,
+           "c": 0
+          },
+          "cy": {
+           "dim": "h",
+           "k": 0.5,
+           "c": 0
+          },
+          "r": 50,
+          "from": 0,
+          "to": 0.75,
+          "width": 10,
+          "cap": "round",
+          "children": []
+         },
+         {
+          "type": "path",
+          "points": [
+           [
+            0,
+            {
+             "dim": "h",
+             "k": 1,
+             "c": 0
+            }
+           ],
+           [
+            {
+             "dim": "w",
+             "k": 0.5,
+             "c": 0
+            },
+            0
+           ],
+           [
+            {
+             "dim": "w",
+             "k": 1,
+             "c": 0
+            },
+            {
+             "dim": "h",
+             "k": 1,
+             "c": 0
+            }
+           ]
+          ],
+          "color": "ink",
+          "arrow": "end",
+          "dash": [
+           4,
+           2
+          ],
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

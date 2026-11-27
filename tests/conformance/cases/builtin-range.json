@@ -1,0 +1,59 @@
+{
+ "name": "builtin-range",
+ "source": "text(range(5).join(\",\"))\ntext(range(2, 10, 3).join(\",\"))\ntext(range(5, 0, -2).join(\",\"))\ntext(range(0, 1, 0.25).join(\",\"))\ntext(\"{range(3, 1).length}\")\nfor i in range(3) { text(\"row {i}\") }\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "0,1,2,3,4",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "2,5,8",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "5,3,1",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0,0.25,0.5,0.75",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "row 0",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "row 1",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "row 2",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

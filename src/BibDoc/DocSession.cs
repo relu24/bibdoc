@@ -14,8 +14,11 @@ public sealed class DocSession(IReadOnlyList<string> blocks, object? data, bool 
     public object? Data { get; } = data;
     public IReadOnlyDictionary<string, object?> State => _state;
 
+    /// <summary>The time and the pointer, as the host has them: the host updates them before a frame.</summary>
+    public HostNow Host { get; } = new();
+
     /// <summary>What every block draws now.</summary>
-    public FrameResult Frame() => _program.Run(Data, _state);
+    public FrameResult Frame() => _program.Run(Data, _state, null, Host);
 
     /// <summary>An input's new value (or a list's ticked ids), by its key.</summary>
     public void Set(string key, object? value) => _state[key] = value;
@@ -24,9 +27,15 @@ public sealed class DocSession(IReadOnlyList<string> blocks, object? data, bool 
     /// What a click on the button with this key does: the effects it asks for, and the states
     /// it set(), which the session keeps. A click that fails changes nothing.
     /// </summary>
-    public FrameResult Click(string buttonKey)
+    public FrameResult Click(string buttonKey) => Fire(DocEvent.Click(buttonKey));
+
+    /// <summary>
+    /// What an event does (a click, a key, a change, the pointer on a box, an alarm): as <see cref="Click"/>,
+    /// the effects it asks for and the states it set(), which the session keeps.
+    /// </summary>
+    public FrameResult Fire(DocEvent ev)
     {
-        var result = _program.Run(Data, _state, buttonKey);
+        var result = _program.Run(Data, _state, ev, Host);
         if (result.Errors.All(e => e is null))
             foreach (var (k, v) in result.Sets) _state[k] = v;
         return result;

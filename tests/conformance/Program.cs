@@ -2,7 +2,10 @@
 // document from the language benchmark, driven by its task's checks through
 // the Python reference interpreter: each frame, input change and click, with
 // the effects it caused. Replaying the steps here must give the same frames
-// and effects. The checks after that cover what the cases do not reach.
+// and effects. The builtin-*.json cases are written by hand, their values worked out
+// apart from this code (Python's datetime and colorsys, a splitmix64 of its own); a step
+// with "error" expects the block to fail saying that. The checks after the cases cover
+// what the cases do not reach.
 using System.Text;
 using System.Text.Json.Nodes;
 using BibDoc;
@@ -38,6 +41,13 @@ foreach (var file in Directory.GetFiles(casesDir, "*.json").Order(StringComparer
             case "frame":
             {
                 var frame = session.Frame();
+                // A step may expect the block to fail: "error" is part of what it must say.
+                if (step["error"]?.GetValue<string>() is { } expected)
+                {
+                    string got = frame.Errors[0]?.Message ?? "no error";
+                    Check(at, got.Contains(expected, StringComparison.Ordinal), $"expected an error saying '{expected}', got: {got}");
+                    break;
+                }
                 if (frame.Errors[0] is { } e) { Check(at, false, e.Message); break; }
                 var sb = new StringBuilder("{\"type\":\"root\",\"children\":[");
                 for (int i = 0; i < frame.Blocks[0].Count; i++) { if (i > 0) sb.Append(','); frame.Blocks[0][i].WriteJson(sb); }
@@ -155,10 +165,68 @@ Check("uneven xs and ys draw the shorter, with a warning",
     new DocSession(["plot { series(\"a\", [1, 2, 3], [1, 2]) }"], null).Frame() is var uneven
     && uneven.Blocks[0][0].Children[0].Props["xs"] is List<object?> { Count: 2 } && uneven.Warnings.Any(w => w.Contains("2 points drawn")));
 Check("bars take {label, value} records", First("bars([{label: \"a\", value: 3}])")?.Type == "bars" && ErrorOf("bars([1, 2])")?.Contains("{label, value}") == true);
+// More charts: pie, stacks, heatmap, stat's delta and spark, arc and path in a layer, tones as hex.
+{
+    var pie = First("pie([{label: \"a\", value: 3}, {label: \"b\", value: 1, tone: \"#D9A441\"}], hole: 0.6, label: \"75%\")");
+    Check("a pie takes {label, value} records and a hole", pie?.Type == "pie" && pie.Props["hole"] is 0.6d);
+    Check("a pie's slice is not below 0", ErrorOf("pie([{label: \"a\", value: -1}])")?.Contains("less than 0") == true);
+    Check("a pie's hole is below 1", ErrorOf("pie([{label: \"a\", value: 1}], hole: 1.5)")?.Contains("from 0 up to 1") == true);
+    Check("a pie's label without a hole is warned about",
+        new DocSession(["pie([{label: \"a\", value: 1}], label: \"x\")"], null).Frame().Warnings.Any(w => w.Contains("hole")));
+    Check("a hex tone is a tone", new DocSession(["bars([{label: \"a\", value: 1, tone: \"#d64569\"}])"], null).Frame().Warnings.Count == 0);
+    Check("a tone that is neither is warned about",
+        new DocSession(["plot { series(\"a\", [1, 2], [1, 2], tone: \"red\") }"], null).Frame().Warnings.Any(w => w.Contains("'red' is not a tone")));
+
+    var stacked = new DocSession(["plot {\n  series(\"a\", [1, 2], [1, 2], stack: \"s\")\n  series(\"b\", [1, 2], [3, 4], stack: \"s\")\n}"], null).Frame();
+    Check("series in a stack keep its name", stacked.Errors[0] is null && stacked.Blocks[0][0].Children.All(c => c.Props["stack"] as string == "s"), stacked.Errors[0]?.Message ?? "");
+    Check("series in a stack share their xs",
+        ErrorOf("plot {\n  series(\"a\", [1, 2], [1, 2], stack: \"s\")\n  series(\"b\", [1, 3], [3, 4], stack: \"s\")\n}")?.Contains("same xs") == true);
+    Check("stacked bars take parts", First("bars([{label: \"Mon\", parts: [{label: \"Read\", value: 2}]}], stack: true)")?.Type == "bars"
+        && ErrorOf("bars([{label: \"Mon\", value: 2}], stack: true)")?.Contains("parts") == true);
+
+    var heat = First("heatmap([1, null, 3, 4, 5, 6, 7, 8, 9, 10])");
+    Check("a heatmap has seven rows and as many columns as its values need", heat?.Props["rows"] is 7d && heat.Props["columns"] is 2d
+        && heat.Props["values"] is List<object?> { Count: 10 } hv && hv[1] is null);
+    Check("a heatmap's value is a number or null", ErrorOf("heatmap([1, \"x\"])")?.Contains("number or null") == true);
+    Check("a heatmap's labels are {x, y}", ErrorOf("heatmap([1], labels: [\"a\"])")?.Contains("{x: [...], y: [...]}") == true);
+    Check("a heatmap draws what its grid holds, with a warning",
+        new DocSession(["heatmap([1, 2, 3, 4, 5], columns: 2, rows: 2)"], null).Frame() is var hf
+        && hf.Blocks[0][0].Props["values"] is List<object?> { Count: 4 } && hf.Warnings.Any(w => w.Contains("4 drawn")));
+
+    var stat = First("stat(\"Revenue\", 48200, delta: 12.4, spark: [1, \"2\", 3])");
+    Check("a stat takes a delta and a spark of numbers", stat?.Props["delta"] is 12.4d && stat.Props["spark"] is List<object?> { Count: 3 } sp && sp[1] is 2d);
+    Check("a stat's delta is a number", ErrorOf("stat(\"x\", 1, delta: \"up\")")?.Contains("delta is a number") == true);
+
+    var shapes = new DocSession(["box(width: 100, height: 100) {\n  layer {\n    arc(w / 2, h / 2, 40, 0, 0.75, width: 8, cap: \"round\")\n    path([[0, 0], [w / 2, h - 10], [w, 0]], arrow: \"end\", dash: [4, 2])\n    line(0, 0, w, h, dash: [3, 3])\n  }\n}"], null).Frame();
+    var layer = shapes.Blocks[0].FirstOrDefault()?.Children.FirstOrDefault();
+    Check("arc, path and a dashed line go in a layer, with w and h in a path's points",
+        shapes.Errors[0] is null && layer?.Children.Select(c => c.Type).SequenceEqual(["arc", "path", "line"]) == true
+        && layer.Children[1].Props["points"] is List<object?> { Count: 3 } pts && pts[1] is List<object?> { Count: 2 } mid && mid[0] is Dim { Axis: "w", K: 0.5 } && mid[1] is Dim { Axis: "h", C: -10 },
+        shapes.Errors[0]?.Message ?? "");
+    Check("an arc's turns are numbers", ErrorOf("arc(10, 10, 5, 0, \"half\")")?.Contains("number of turns") == true);
+    Check("an arc's cap is butt, round or square", ErrorOf("arc(10, 10, 5, 0, 0.5, cap: \"flat\")")?.Contains("\"round\"") == true);
+    Check("a path's point is [x, y]", ErrorOf("path([[0, 0], [1]])")?.Contains("each point is [x, y]") == true
+        && ErrorOf("path([[0, 0]])")?.Contains("two or more") == true);
+    Check("a path's arrow is end, start or both", ErrorOf("path([[0, 0], [1, 1]], arrow: \"tip\")")?.Contains("\"both\"") == true);
+    Check("a dash is [on, off]", ErrorOf("line(0, 0, 1, 1, dash: [4])")?.Contains("[on, off]") == true);
+}
 Check("a frame counts its steps", new DocSession(["let xs = [1, 2, 3].map(x => x * 2)\ntext(str(xs.length))"], null).Frame().Steps is > 0 and < 1000);
 Check("tone names are constants", First("badge(\"x\", tone: danger)")?.Props["tone"] as string == "danger");
 Check("a line continues before ?",
     First("let n = 2\nlet t = n > 1\n  ? \"many\"\n  : \"few\"\ntext(t)")?.Props["text"] as string == "many");
+Check("a line continues before < and >",
+    First("let n = 2\nlet t = n\n  > 1\ntext(\"{t}\")")?.Props["text"] as string == "true");
+Check("a line that starts with - is its own statement, with a warning",
+    new DocSession(["let c = 1\n  - 1\ntext(\"{c}\")"], null).Frame() is var minus
+    && minus.Blocks[0][0].Props["text"] as string == "1" && minus.Warnings.Any(w => w.Contains("line 2:3") && w.Contains("starts with -")),
+    string.Join("; ", minus.Warnings));
+Check("a - inside a block or fn is found too, without running it",
+    new DocSession(["fn f() {\n  if false { -1 }\n}"], null).Frame().Warnings.Any(w => w.Contains("line 2:")));
+Check("lambda parameters need commas", ErrorOf("let g = (p q) => p + q")?.Contains("expected ','") == true, ErrorOf("let g = (p q) => p + q") ?? "");
+Check("lambda parameters are names", ErrorOf("let g = (p,, q) => p")?.Contains("parameter's name") == true, ErrorOf("let g = (p,, q) => p") ?? "");
+Check("fn parameters need commas", ErrorOf("fn f(x y = 2) { return x }")?.Contains("expected ','") == true, ErrorOf("fn f(x y = 2) { return x }") ?? "");
+Check("a key in quotes needs a value", ErrorOf("let o = {\"a\"}")?.Contains("needs a value") == true, ErrorOf("let o = {\"a\"}") ?? "");
+Check("a bare name is still a key and its value", First("let a = 3\nlet o = {a, \"b c\": 4}\ntext(\"{o.a}{o[\"b c\"]}\")")?.Props["text"] as string == "34");
 Check("a lambda may have a body",
     First("let f = x => { let y = x * 2; return y + 1 }\ntext(\"{f(3)}\")")?.Props["text"] as string == "7");
 Check("a local may be reassigned",
@@ -169,6 +237,15 @@ Check("a list returns its count",
     First("let l = list(\"L\") { for x in [1,2,3] where x > 1 { item(x, \"x\") } }\ntext(\"{l.count}\")") is null
     || new DocSession(["let l = list(\"L\") { for x in [1,2,3] where x > 1 { item(x, \"x\") } }\ntext(\"{l.count}\")"], null)
         .Frame().Blocks[0][1].Props["text"] as string == "2");
+
+// Builtins pay for their work: a long range or a long walk of working days runs out, it does not hang.
+Check("a huge range runs out of room", ErrorOf("let xs = range(1e12)")?.Contains("size budget") == true, ErrorOf("let xs = range(1e12)") ?? "no error");
+Check("a range costs a step an item",
+    new DocSession(["let xs = range(5000)"], null).Frame().Steps - new DocSession(["let xs = range(5)"], null).Frame().Steps is > 4900 and < 5100);
+Check("a long walk of working days runs out of steps",
+    ErrorOf("text(workdays(\"2026-01-01\", 900000000))")?.Contains("step budget") == true);
+Check("a seed is a number or text", ErrorOf("text(\"{random(null)}\")")?.Contains("the seed must be") == true);
+Check("a bad skip date is named", ErrorOf("text(workdays(\"2026-01-01\", 2, skip: [\"2026-13-01\"]))")?.Contains("no month 13") == true);
 
 // One program across blocks: a let in the first block is seen by the second.
 var two = new DocSession(["let total = 40 + 2", "stat(\"Total\", total)"], null).Frame();
@@ -226,6 +303,90 @@ Check("set() while drawing is an error",
 var hidden = new DocSession(["if state(\"page\", 1) == 1 { input(\"Name\") }\ntext(\"Hello {value(\"Name\")}\")"], null);
 hidden.Set("name", "Ada");
 Check("value() reads an input by its key", hidden.Frame().Blocks[0][1].Props["text"] as string == "Hello Ada");
+
+// Events (reference, Events): each answers only in the run of its event, and may set() there.
+const string Cells = "let n = state(\"n\", 0)\nfor i in [0, 1, 2] {\n  let c = box(id: \"c{i}\", width: 20, height: 20)\n  if c.clicked { set(\"n\", n + 10 * (i + 1)) }\n  if c.rightClicked { set(\"n\", n - 1) }\n  if c.pressed { set(\"at\", [c.x, c.y, c.dx]) }\n}\ntext(\"{n}\")";
+var cells = new DocSession([Cells], null);
+cells.Fire(new DocEvent("click", "c1"));
+Check("a box with an id is clicked", cells.Frame().Blocks[0].Last().Props["text"] as string == "20");
+cells.Fire(new DocEvent("rclick", "c1"));
+Check("a box is right-clicked", cells.Frame().Blocks[0].Last().Props["text"] as string == "19");
+cells.Fire(new DocEvent("drag", "c2", 4, 5, 3, 0));
+Check("a box held and moved says where", cells.State.GetValueOrDefault("at") is List<object?> { Count: 3 } where && where[0] is 4d && where[2] is 3d);
+cells.Host.Hovered = new HashSet<string> { "c0" };
+var hov = new DocSession(["let b = box(id: \"b\")\ntext(\"{b.hovered}\")"], null);
+hov.Host.Hovered = new HashSet<string> { "b" };
+Check("a box under the pointer is hovered", hov.Frame().Blocks[0].Last().Props["text"] as string == "true");
+Check("two boxes of one id are warned of",
+    new DocSession(["box(id: \"x\")\nbox(id: \"x\")"], null).Frame().Warnings.Any(w => w.Contains("two boxes have the id 'x'")));
+
+const string Keys = "let n = state(\"n\", 0)\nif key(\"ArrowRight\").pressed { set(\"n\", n + 1) }\nif button(\"Undo\", key: \"Ctrl+Z\").clicked { set(\"n\", n - 5) }\ntext(\"{n}\")";
+var keys = new DocSession([Keys], null);
+var claimed = keys.Frame().Keys;
+Check("the keys a document asks for are named", claimed.SetEquals(["right", "ctrl+z"]), string.Join(", ", claimed));
+keys.Fire(new DocEvent("key", "right"));
+keys.Fire(new DocEvent("key", "right"));
+keys.Fire(new DocEvent("key", "ctrl+z"));
+Check("a key presses, and a button's key clicks it", keys.Frame().Blocks[0].Last().Props["text"] as string == "-3");
+Check("key names are one however written",
+    DocEvent.KeyName("z+Control") == "ctrl+z" && DocEvent.KeyName("Shift+Ctrl+ArrowLeft") == "ctrl+shift+left" && DocEvent.KeyName(" ") == "space" && DocEvent.KeyName("K") == "k");
+Check("a disabled button's key is not asked for",
+    new DocSession(["button(\"Go\", key: \"g\", disabled: true)"], null).Frame().Keys.Count == 0);
+var twin = new DocSession(["for s in [\"a\", \"b\"] { if button(\"→\", id: \"next-{s}\").clicked { set(\"went\", s) } }"], null);
+twin.Click("nextb#0");
+Check("a button's id tells apart buttons of one label", twin.State.GetValueOrDefault("went") as string == "b");
+
+const string Search = "let q = input(\"Search\")\nif changed(\"Search\") { set(\"page\", 1) }\ntext(\"{state(\"page\", 3)}\")";
+var search = new DocSession([Search], null);
+Check("changed() is false while drawing", search.Frame().Blocks[0].Last().Props["text"] as string == "3");
+search.Set("search", "ab");
+search.Fire(new DocEvent("change", "search"));
+Check("changed() answers the input's change", search.Frame().Blocks[0].Last().Props["text"] as string == "1");
+
+const string Timer = "let now = clock(every: 0.5)\nlet ends = state(\"ends\", null)\nif button(\"Start\").clicked { set(\"ends\", now + 60) }\nif alarm(ends).rang { set(\"done\", today()) }\ntext(\"{ends == null ? 0 : ends - now}\")";
+var timer = new DocSession([Timer], null);
+timer.Host.Now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+var tStart = timer.Frame();
+Check("clock() asks to be drawn that often", tStart.Every == 0.5 && tStart.Alarms.Count == 0, $"{tStart.Every}");
+timer.Click("start#0");
+timer.Host.Now = timer.Host.Now.AddSeconds(15);
+var tLater = timer.Frame();
+Check("clock() reads the host's time", tLater.Blocks[0].Last().Props["text"] as string == "45" && tLater.Alarms is [1_800_000_060d], tLater.Blocks[0].Last().Props["text"] as string ?? "");
+timer.Fire(new DocEvent("alarm", DocEvent.AlarmName(1_800_000_060d)));
+Check("an alarm rings once its time is fired", timer.State.GetValueOrDefault("done") as string == timer.Host.Now.ToString("yyyy-MM-dd"));
+
+var saved = new DocSession(["if button(\"Save\").clicked { download(\"plan.csv\", \"a,b\\n1,2\"); copy(\"#2f6fd0\") }"], null, contained: true).Click("save#0");
+Check("download() and copy() are the reader's own, and a contained document may do them",
+    saved.Errors[0] is null && saved.Effects is [{ Kind: "download", Tool: "plan.csv" }, { Kind: "copy", Payload: "#2f6fd0" }], saved.Errors[0]?.Message ?? "");
+Check("download() takes a name without folders",
+    new DocSession(["if button(\"S\").clicked { download(\"../x\", \"\") }"], null).Click("s#0").Errors[0]?.Message.Contains("without folders") == true);
+
+const string Orders = "let t = table([\"Item\", \"Units\"], data.rows, id: \"orders\", sort: true, page: 2)\ntext(\"{t.column} {t.desc} {t.page}/{t.pages}\")";
+var orders = new DocSession([Orders], new Dictionary<string, object?> { ["rows"] = new List<object?> {
+    new List<object?> { "pear", 12d }, new List<object?> { "Apple", 3d }, new List<object?> { "fig", 30d }, new List<object?> { "kiwi", null } } });
+string Drawn(FrameResult f) => string.Join(",", ((List<object?>)f.Blocks[0][0].Props["rows"]!).Select(r => Values.Str(((List<object?>)r!)[0])));
+var o1 = orders.Frame();
+Check("a paged table draws its first page, unsorted", Drawn(o1) == "pear,Apple" && o1.Blocks[0][1].Props["text"] as string == "null false 1/2", o1.Blocks[0][1].Props["text"] as string ?? "");
+orders.Set("orders", new Dictionary<string, object?> { ["sort"] = 1d, ["desc"] = true, ["page"] = 1d });
+var o2 = orders.Frame();
+Check("a table sorts by a column's numbers, an empty cell last", Drawn(o2) == "fig,pear" && o2.Blocks[0][1].Props["text"] as string == "Units true 1/2", Drawn(o2));
+orders.Set("orders", new Dictionary<string, object?> { ["sort"] = 0d, ["desc"] = false, ["page"] = 9d });
+Check("a table sorts text without case, and its page stays in range", Drawn(orders.Frame()) == "kiwi,pear", Drawn(orders.Frame()));
+
+Check("a layer warns of a w or h it hides",
+    new DocSession(["for h in [1] { box(width: 10, height: 10) { layer { rect(0, 0, w, h) } } }"], null).Frame().Warnings.Any(x => x.Contains("the h outside it is hidden")));
+
+var pick = new DocSession(["let c = colour(\"Base\", value: \"#2f6fd0\")\ntext(c)\nlet d = color(\"Other\")\ntext(d)"], null);
+Check("colour() is an input of a hex, and color() the same", pick.Frame().Blocks[0][1].Props["text"] as string == "#2f6fd0" && pick.Frame().Blocks[0][3].Props["text"] as string == "#000000");
+pick.Set("base", "#c2367a");
+Check("set moves a colour", pick.Frame().Blocks[0][1].Props["text"] as string == "#c2367a");
+
+var nest = new DocSession(["let o = box(id: \"outer\") { let i = box(id: \"inner\") { text(\"t\") }\nif i.pressed { set(\"in\", i.x) } }\nif o.pressed { set(\"out\", o.x) }"], null);
+nest.Fire(new DocEvent("press", "inner", 3, 4) { Around = [("outer", 10, 20)] });
+Check("a press on an inner box reaches the box around it, in its own terms",
+    nest.State.GetValueOrDefault("in") is 3d && nest.State.GetValueOrDefault("out") is 13d, $"{nest.State.GetValueOrDefault("in")} {nest.State.GetValueOrDefault("out")}");
+
+Check("a fn named as a widget is warned of", new DocSession(["fn toggle(x) { text(x) }\ntoggle(\"a\")"], null).Frame().Warnings.Any(w => w.Contains("fn toggle hides the widget toggle()")));
 
 // A contained host: nothing a document does reaches outside it.
 const string Sends = "if button(\"Go\").clicked { send(\"hi\") }";

@@ -1,0 +1,89 @@
+{
+ "name": "builtin-colours",
+ "source": "text(hsl(217, 63, 50))\ntext(hsl(-30, 120, 40))\ntext(rgb(47, 111, 208))\ntext(rgb(300, -4, 15.5))\nlet c = colourOf(\"#2F6DD0\")\ntext(\"{c.r} {c.g} {c.b} {round(c.h, 2)} {round(c.s, 2)} {round(c.l, 2)} {c.hex}\")\ntext(colorOf(\"#abc\").hex)\ntext(\"{colourOf(\"accent\")} {colourOf(\"#12345\")} {colourOf(12)}\")\ntext(mix(\"#000000\", \"#ffffff\", 0.5))\ntext(mix(\"#2f6dd0\", \"#ff0000\", 0.3))\ntext(lighten(\"#2f6dd0\", 20))\ntext(darken(\"#2f6dd0\", 20))\ntext(\"{round(luminance(\"#2f6dd0\"), 4)}\")\ntext(\"{contrast(\"#000\", \"#fff\")} {round(contrast(\"#2f6dd0\", \"#ffffff\"), 2)}\")\ntext(\"{readable(\"#2f6dd0\")} {readable(\"#f0e68c\")}\")\n",
+ "data": {},
+ "steps": [
+  {
+   "op": "session",
+   "data": {}
+  },
+  {
+   "op": "frame",
+   "frame": {
+    "type": "root",
+    "children": [
+     {
+      "type": "text",
+      "text": "#2f6dd0",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#cc0066",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#2f6fd0",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#ff0010",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "47 109 208 216.89 63.14 50 #2f6dd0",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#aabbcc",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "null null null",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#808080",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#6d4c92",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#82a7e3",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#1c417d",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "0.161",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "21 4.98",
+      "children": []
+     },
+     {
+      "type": "text",
+      "text": "#ffffff #000000",
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}
