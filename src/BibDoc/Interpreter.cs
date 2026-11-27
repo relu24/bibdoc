@@ -152,7 +152,7 @@ public sealed partial class Interpreter
         ["chips"] = ["items", "tone"],
         ["box"] = ["dir", "gap", "padding", "width", "height", "align", "justify", "wrap", "background", "border",
             "borderColor", "radius", "opacity", "shadow", "hover", "at", "scroll", "id", "component", "columns", "tip",
-            "animate", "appear", "turn", "shake", "pulse", "key"],
+            "animate", "appear", "turn", "shake", "pulse", "key", "minWidth"],
         ["layer"] = [], ["draw"] = ["width", "height"],
         ["line"] = ["x1", "y1", "x2", "y2", "color", "width", "dash", "animate"],
         ["arc"] = ["cx", "cy", "r", "from", "to", "color", "width", "cap", "animate"],
@@ -338,7 +338,10 @@ public sealed partial class Interpreter
         };
         _result.Warnings.AddRange(_lint);
         var root = new Scope(null, _ev.Builtins());
-        var vars = new Dictionary<string, object?> { ["data"] = data };
+        // page: what the host knows of where the document is drawn. page.width is the px width a bib block is
+        // drawn at; the host gives it before the run, and runs again when it changes.
+        var page = new Dictionary<string, object?> { ["width"] = _host.Width };
+        var vars = new Dictionary<string, object?> { ["data"] = data, ["page"] = page };
         foreach (var (k, v) in Widgets()) vars[k] = v;
         var scope = root.Child(vars);
         for (int i = 0; i < _blocks.Count; i++)

@@ -107,6 +107,22 @@ grid(columns: 3) {
 }
 ```
 
+In a `row`, a `box` given a px width gets it and the others share what is left, wrapping to
+the next line where they do not fit. `page.width` is the width the block is drawn at: a size
+that should follow the column (a board, a canvas) is worked out from it.
+
+```bib
+row {
+  box(width: 160, height: 36, radius: 6, background: fade(accent, 0.2), padding: 8) { text("160 px", size: sm) }
+  box(width: fill, height: 36, radius: 6, background: raised, padding: 8) { text("the rest of the line", size: sm) }
+}
+let side = Math.floor(Math.min(36, (page.width - 7 * 4) / 8))
+box(dir: "row", gap: 4) {
+  for i in range(8) { box(width: side, height: side, radius: 4, background: fade(accent, 0.15 + i * 0.1)) }
+}
+text("This block is {page.width} px wide, so each square is {side} px.", tone: muted, align: center)
+```
+
 `steps` is a numbered timeline. `phase` labels the first step of a phase.
 
 ```bib

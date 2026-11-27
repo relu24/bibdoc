@@ -54,6 +54,20 @@ if button("Choose", style: primary).clicked { respond(vendor: pick) }
 - **`effects:`** lists what a click may do: `respond`, `send`, `call` or a tool's name.
   A host refuses an effect the list doesn't name.
 - bibmd also reads `width: wide | full | <px>`, `nav: true`, `locked: true`.
+- **`page.width`** is the width in px a `bib` block is drawn at, as the host lays it out: bibmd's
+  reading column (some 730 on a desktop, 400 on a phone), the canvas a plugin gives it. A host
+  that says nothing gives 732. A new width (a window resized, a phone turned) runs the program
+  again, so a frame is the same however often it is drawn. Use it where a size in px should
+  follow the column: a board's cells, a canvas, a chart's columns, or fewer columns on a phone.
+  The widgets wrap at any width without it.
+
+  ```
+  let cell = Math.floor(Math.min(36, (page.width - 8) / 9))   // nine cells across, 36 px at most
+  let wide = page.width >= 560                                 // room for the extra columns
+  ```
+
+  `md FILE --check` runs a document at its default width and again at `page.width` 400,
+  and says what fails there.
 
 ## Statements
 
@@ -173,8 +187,8 @@ first, in the order shown, named after. An unknown named argument is a warning.
 | `heading(text)`, `text(text, tone:)`, `markdown(text)`, `badge(text, tone:)`, `divider()` | `text` takes the style props too (below) |
 | `stat(label, value, unit:, tone:, delta:, spark:)` | a big number; `delta: 12.4` draws ▲ +12.4% in green (▼ in red below 0), `spark: [3, 5, 4, 8]` a small line of the values under it |
 | `progress(label, value, max:)` | `max` defaults to 100 |
-| `kv(items)` | **items is a list of `{label, value}` records** |
-| `table(columns, rows, widths:, align:, height:)` | `rows` is a list of lists of cells; a cell `{badge: "open", tone: warning}` draws as a badge, `{text: "$4.10", value: 4.1, background: fade(warning, 0.2), color: danger}` as text on a colour (`value` is what it sorts by); `widths: [1, 2, 2]`; `align: ["start", "end"]` puts a column's text at its end (numbers); `height: 400` scrolls the rows under the heads, which stay |
+| `kv(items)` | **items is a list of `{label, value}` records**. The labels take what the longest value leaves (two fifths to three of the line); a label or value longer than its column wraps |
+| `table(columns, rows, widths:, align:, height:)` | `rows` is a list of lists of cells; a cell `{badge: "open", tone: warning}` draws as a badge, `{text: "$4.10", value: 4.1, background: fade(warning, 0.2), color: danger}` as text on a colour (`value` is what it sorts by); `widths: [1, 2, 2]`; `align: ["start", "end"]` puts a column's text at its end (numbers); `height: 400` scrolls the rows under the heads, which stay. A cell wraps at its column's width between words, and a word longer than the column is broken. A column is never narrower than its longest word (48 to 140 px): when they do not fit side by side, the table keeps those widths and scrolls sideways in its box, as a code block does |
 | `table(…, id:, sort: true, page: 10)` | a table that sorts or pages is an input: a click on a head sorts by that column (again, the other way; empty cells last), and it draws 10 rows a page with Back and Next. Returns **`{sort, desc, page, pages, column}`** (`sort` the column's index, `column` its head, `page` from 1); `set("orders", {sort: 2, desc: true, page: 1})` moves it |
 | `chips(items, tone:)` | small mono pills, wrapping |
 
@@ -184,7 +198,7 @@ first, in the order shown, named after. An unknown named argument is a warning.
 |---|---|
 | `card(title, subtitle:, icon:, tone:, badge:, badgeTone:, footer:)` | `footer` is Markdown |
 | `section(title)` | a captioned group |
-| `row { }`, `row(fit: true) { }`, `column { }` | a row shares its width equally; `fit` gives each child only what it needs |
+| `row { }`, `row(fit: true) { }`, `column { }` | a row shares its width equally, as many to a line as fit at 240 px each (on a phone, one under another); a `box` given a px `width` gets that width, and the others share what is left of its line (a box with `width: fill` from 160 px, or its `minWidth:`), the rest wrapping to the next line; a box wider than the whole row keeps its width and runs past the column's edge, visibly, never cut. `fit` gives each child only what it needs, wrapping onto lines; a caption stays over its control |
 | `grid(columns: 3) { }` | equal cells, wrapping |
 | `steps { step(n, title, status:, tone:, who:, phase:) { … } }` | a numbered timeline; `phase` labels the first step of each phase |
 
@@ -206,12 +220,12 @@ heatmap(done, rows: 7, tone: "#4FA88B", labels: {x: months, y: ["Mon", "", "Wed"
 
 | Call | Notes |
 |---|---|
-| `plot(x:, y:, height:, xLabel:, yLabel:, log:) { … }` | `x`, `y`: `[min, max]`, else they fit what is drawn; ticks are chosen and written with `fmt`. `log: "x" \| "y" \| "xy"`. `height` px, 220 by default. Two or more labelled series draw a legend |
+| `plot(x:, y:, height:, xLabel:, yLabel:, log:) { … }` | `x`, `y`: `[min, max]`, else they fit what is drawn; ticks are chosen and written with `fmt`. `log: "x" \| "y" \| "xy"`. `height` px, 220 by default. Two or more labelled series draw a legend, with `xLabel` at the end of its line; where they do not fit on one line, the legend wraps and `xLabel` has a line of its own |
 | `series(label, xs, ys, tone:, fill:, width:, stack:)` | a line through (`xs[i]`, `ys[i]`), 2,000 points at most; `fill: true` shades it down to the axis. Without a tone the series take accent, warning, success, danger, muted in turn. A point that is not a number breaks the line. Series with the same `stack: "name"` add up, each filled from the one below (fill implied); they need the same xs |
 | `dots(label, xs, ys, tone:, r:)` | points without a line |
 | `rule(x: \| y:, label:, tone:)` | a line across the plot at that value |
 | `point(x, y, label:, tone:)` | a marked point |
-| `bars(items, unit:, max:, dir:, height:, stack:, animate:)` | a bar per `{label, value, tone?}`, its value written with `fmt`; `dir: "column"` stands them up. With `stack: true` an item is `{label, parts: [{label, value, tone?}]}`: its parts end to end, a legend of the part labels under it |
+| `bars(items, unit:, max:, dir:, height:, stack:, animate:)` | a bar per `{label, value, tone?}`, its value written with `fmt`; `dir: "column"` stands them up. With `stack: true` an item is `{label, parts: [{label, value, tone?}]}`: its parts end to end, a legend of the part labels under it. A label longer than its column (a third of the width at most) wraps |
 | `pie(items, hole:, height:, label:, unit:)` | a slice per `{label, value, tone?}` from the top, clockwise; `hole: 0.6` makes a donut and `label:` is written in the hole (a `\n` starts a smaller line). A legend beside it gives each value (`fmt`) and its share. `height` px, 160 by default |
 | `heatmap(values, columns:, rows:, tone:, max:, labels:, gap:)` | a grid of square cells shaded from faint to `tone` by value up to `max` (the largest by default); `null` is an empty cell. Column by column, as GitHub's contributions: value `i` is in column `i / rows`, row `i % rows`. `rows` 7 by default, `columns` as many as the values need; `labels: {x: [...], y: [...]}` names columns and rows (`""` for none). Cells are as large as the width allows, 28 px at most; `gap` 3 px |
 
@@ -228,9 +242,9 @@ Moving the pointer over a plot shows a cursor at the nearest x and each series' 
 | Call | Returns |
 |---|---|
 | `slider(label, min, max, value:, step:)` | the number (`min` by default). Use `step: 1` for whole numbers |
-| `choice(label, options, value:, style:)` | the picked option (the first by default). `style: segmented` draws the options side by side in one outline, for a few short ones |
+| `choice(label, options, value:, style:)` | the picked option (the first by default). `style: segmented` draws the options side by side in one outline, for a few short ones; where they are wider than the column, bibmd draws them as a list of radio buttons |
 | `input(label, value:, multiline:, placeholder:)` | the text |
-| `toggle(label, value:)` | `true` / `false` |
+| `toggle(label, value:)` | `true` / `false`; a label longer than the line wraps beside the switch |
 | `checklist(label, options, value:)` | the ticked options (a list) |
 | `colour(label, value:, swatches:)` (or `color`) | the picked colour, `"#rrggbb"` (black by default): a swatch that opens a picker of a square, a hue strip, the `swatches` given and a hex field |
 | `list(label, selectable:) { item(id, title, subtitle:, badge:, tone:) … }` | **`{selected, count}`**: the ticked item ids and how many items were drawn. Not a list |
@@ -386,13 +400,18 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
   `[top, right, bottom, left]`), `width`/`height` (px, `fill`, `fit`, `"50%"`),
   `align: start | center | end` (across), `justify: start | center | end | between`
   (along), `wrap: true`, `background`, `border`, `borderColor`, `radius`, `opacity`,
-  `shadow: low | high`, `hover: {background, borderColor}`, `at: [x, y]`, `scroll: true`, and the
+  `shadow: low | high`, `hover: {background, borderColor}`, `at: [x, y]`, `scroll: true`, `minWidth`, and the
   motion props (`animate`, `appear`, `turn`, `shake`, `pulse`, `key`: see *Motion*).
+  In a row with `wrap: true`, a child with `width: fill` is set at its `minWidth` (160 px when not
+  given) to find a line it fits on, beside the fixed children before it, and then takes what that
+  line has left. In a column box with `align: center`, a text wraps at the box's width and each of
+  its lines is centred.
   `at: [x, y]` takes the box out of its parent's flow and places it that many px from the
   parent's top left corner, drawn over the parent's other children (a drag image under the pointer).
   A box with no block is a spacer. There is no `margin`: use the parent's `gap` and `padding`.
 - **`text(s, …)`**: `size: sm | md | lg | xl | display | px`, `weight: regular | bold |
-  italic`, `face: body | display | mono`, `color`, `wrap: false`, `align`, `caps: true`,
+  italic`, `face: body | display | mono`, `color`, `wrap: false`, `align: start | center | end`
+  (each wrapped line at the start, middle or end of the width), `caps: true`,
   `width: fill` (only `fill`: for a fixed column, put the text in `box(width: 120) { … }`).
 - **`layer { … }`** inside a box draws under its children. **In a layer, `w` and `h` are
   the box's laid-out size**, so a shape can follow the box: give the box a size (or
@@ -429,7 +448,7 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
   danger`, bare or quoted (but not `text`, which is the widget: write `ink`); a faded role, `fade(accent, 0.15)`; or a hex string `"#D9A441"` (the same in
   light and dark: prefer roles).
 - **Not built yet:** `draw(w, h)` (bibmd does not draw it: use a box with a `layer`),
-  `class:` and `styles:`, `theme:`, `borderLeft`, `page.width`.
+  `class:` and `styles:`, `theme:`, `borderLeft`.
 - **Accepted but not drawn by bibmd yet** (no error, no effect): `shadow`, `hover` on a box without an `id`,
   `scroll`; `align: end` and `justify: end`; a `width` of `fit` or `"50%"` (it fills); a
   `height` of `fill`, `fit` or `"50%"` (it fits its children). Give sizes in px.

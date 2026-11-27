@@ -388,6 +388,21 @@ Check("a press on an inner box reaches the box around it, in its own terms",
 
 Check("a fn named as a widget is warned of", new DocSession(["fn toggle(x) { text(x) }\ntoggle(\"a\")"], null).Frame().Warnings.Any(w => w.Contains("fn toggle hides the widget toggle()")));
 
+// page.width: the width the host draws a block at, given before the run; a host that says nothing gives bibmd's column.
+{
+    const string Sized = "text(\"{page.width}\")\nbox(width: page.width / 2, minWidth: 120) { text(\"half\") }";
+    var wide = new DocSession([Sized], null);
+    var f = wide.Frame();
+    Check("page.width without a host is the default column", f.Blocks[0][0].Props["text"] as string == "732", f.Blocks[0][0].Props["text"] as string ?? "");
+    Check("a box takes minWidth", !f.Warnings.Any(w => w.Contains("minWidth")), string.Join("; ", f.Warnings));
+    wide.Host.Width = 400;
+    var narrow = wide.Frame();
+    Check("page.width is what the host gives", narrow.Blocks[0][0].Props["text"] as string == "400" && narrow.Blocks[0][1].Props["width"] is 200d,
+        $"{narrow.Blocks[0][0].Props["text"]} {narrow.Blocks[0][1].Props["width"]}");
+    Check("page.width is the same however often a frame is run", wide.Frame().Blocks[0][0].Props["text"] as string == "400");
+    Check("a document's own page is its own", new DocSession(["let page = 2\ntext(\"{page}\")"], null).Frame().Blocks[0][0].Props["text"] as string == "2");
+}
+
 // A contained host: nothing a document does reaches outside it.
 const string Sends = "if button(\"Go\").clicked { send(\"hi\") }";
 var contained = new DocSession([Sends], null, contained: true).Click("go#0");

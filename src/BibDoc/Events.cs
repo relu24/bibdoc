@@ -67,7 +67,7 @@ public sealed record DocEvent(string Kind, string Target, double X = 0, double Y
 }
 
 /// <summary>
-/// What the host knows that a run reads: the time, and which boxes the pointer is over. A run
+/// What the host knows that a run reads: the time, which boxes the pointer is over, and the width it draws at. A run
 /// reads them as given, so a frame is the same however often it is drawn.
 /// </summary>
 public sealed class HostNow
@@ -76,4 +76,14 @@ public sealed class HostNow
     public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
     /// <summary>The ids of the boxes the pointer is over, innermost and outer alike.</summary>
     public IReadOnlySet<string> Hovered { get; set; } = new HashSet<string>();
+
+    /// <summary>
+    /// The width in px a bib block is drawn at (the reading column, a plugin's canvas), as the host
+    /// lays it out: a document reads it as <c>page.width</c>. A host that says nothing is
+    /// <see cref="DefaultWidth"/>, bibmd's column at its widest.
+    /// </summary>
+    public double Width { get; set; } = DefaultWidth;
+
+    /// <summary>The width a run reads when the host gives none: bibmd's reading column less its padding.</summary>
+    public const double DefaultWidth = 732;
 }
