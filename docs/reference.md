@@ -68,6 +68,22 @@ if button("Choose", style: primary).clicked { respond(vendor: pick) }
 
   `md FILE --check` runs a document at its default width and again at `page.width` 400,
   and says what fails there.
+- **`page.fontSize`** is the px size of the body text the host draws a block's text in: the
+  reader's size in bibmd (Ctrl+= and Ctrl+- change it), a note's font in a plugin. A host that
+  says nothing gives 15. Like `page.width`, it is given before the run, and a new size runs the
+  program again.
+- **`measureText(s, size:, weight:, face:, width:)`** says how the host draws a text, from its
+  own fonts: **`{width, height, lines}`**, in px. `size:`, `weight:` and `face:` are `text()`'s
+  (`sm`, `lg`, a px number; `bold`; `mono`); with `width:` it wraps there as `text()` in a box
+  of that width does (`width` is then its widest line), without it the text is one line. It is
+  the same throughout a run. Use it where a size in px must hold text whatever the reader's
+  font: a column as wide as its widest name, a row as tall as its name wrapped. A host without
+  fonts (`--check`) estimates.
+
+  ```
+  let LEFT = min([page.width / 3, max(tasks.map(t => measureText(t.name, size: sm).width)) + 24])
+  let rowH = tasks.map(t => max([34, measureText(t.name, size: sm, width: LEFT - 24).height + 6]))
+  ```
 
 ## Statements
 
@@ -188,8 +204,8 @@ first, in the order shown, named after. An unknown named argument is a warning.
 | `stat(label, value, unit:, tone:, delta:, spark:)` | a big number; `delta: 12.4` draws ▲ +12.4% in green (▼ in red below 0), `spark: [3, 5, 4, 8]` a small line of the values under it |
 | `progress(label, value, max:)` | `max` defaults to 100 |
 | `kv(items)` | **items is a list of `{label, value}` records**. The labels take what the longest value leaves (two fifths to three of the line); a label or value longer than its column wraps |
-| `table(columns, rows, widths:, align:, height:)` | `rows` is a list of lists of cells; a cell `{badge: "open", tone: warning}` draws as a badge, `{text: "$4.10", value: 4.1, background: fade(warning, 0.2), color: danger}` as text on a colour (`value` is what it sorts by); `widths: [1, 2, 2]`; `align: ["start", "end"]` puts a column's text at its end (numbers); `height: 400` scrolls the rows under the heads, which stay. A cell wraps at its column's width between words, and a word longer than the column is broken. A column is never narrower than its longest word (48 to 140 px): when they do not fit side by side, the table keeps those widths and scrolls sideways in its box, as a code block does |
-| `table(…, id:, sort: true, page: 10)` | a table that sorts or pages is an input: a click on a head sorts by that column (again, the other way; empty cells last), and it draws 10 rows a page with Back and Next. Returns **`{sort, desc, page, pages, column}`** (`sort` the column's index, `column` its head, `page` from 1); `set("orders", {sort: 2, desc: true, page: 1})` moves it |
+| `table(columns, rows, widths:, align:, height:)` | `rows` is a list of lists of cells; a cell `{badge: "open", tone: warning}` draws as a badge, `{text: "$4.10", value: 4.1, background: fade(warning, 0.2), color: danger}` as text on a colour (`value` is what it sorts by); `widths: [1, 2, 2]`; `align: ["start", "end"]` puts a column's text at its end (numbers); `height: 400` scrolls the rows under the heads, which stay. A cell wraps at its column's width between words, and a word longer than the column is broken. A column is never narrower than its longest word (48 to 140 px): when they do not fit side by side, the table keeps those widths and scrolls sideways in its box, as a code block does: an edge with more beyond it fades, a thin bar under it shows where it is, and the wheel, Shift+wheel, a drag across it or the bar scroll it |
+| `table(…, id:, sort: true, page: 10)` | a table that sorts or pages is an input: a click on a head sorts by that column (again, the other way; empty cells last), and it draws 10 rows a page with Back and Next. Returns **`{sort, desc, page, pages, column}`** (`sort` the column's index, `column` its head, `page` from 1). The sort is kept by the column's head, so a document that shows other columns at another `page.width` keeps it on that column, and sorts nothing while that head is not shown; `set("orders", {sort: "Revenue", desc: true, page: 1})` moves it, by a head or by an index (`sort: 2`) |
 | `chips(items, tone:)` | small mono pills, wrapping |
 
 **Containers** (take a `{ block }`, return null)
@@ -482,6 +498,7 @@ box(dir: "row", gap: 8, padding: [6, 10], radius: 8, background: raised, border:
 | a dashed line as a loop of short `line`s, an arrowhead of two more | `line(…, dash: [4, 3])`, `path(points, arrow: "end")` |
 | `slider("w(AA)", …)` and `slider("w(aa)", …)` | one input: labels and ids are compared without case, spaces or punctuation; give each an `id:` that differs in letters (`--check` warns) |
 | `min([w, 100])`, `w < 200`, `Math.sqrt(w)` in a layer | a box with a size in px, and that number |
+| a column or row sized for names by counting letters, or a name with `wrap: false` in a px box | `measureText(name, size:, width:)`: the host's fonts, whatever size the reader reads at |
 | a `clock(every: 0.016)` and a state stepped each frame to move something | `animate:` on the box or the shape: the renderer eases, the program says where it ends |
 | a card that turns by swapping its content, a "wrong" that only changes colour | `turn: flipped`, `shake: wrongCount` |
 | a box in a `for` with `animate:` but no `id` or `key:` | `key: item.id`, so it is the same box when the list changes |

@@ -340,7 +340,8 @@ public sealed partial class Interpreter
         var root = new Scope(null, _ev.Builtins());
         // page: what the host knows of where the document is drawn. page.width is the px width a bib block is
         // drawn at; the host gives it before the run, and runs again when it changes.
-        var page = new Dictionary<string, object?> { ["width"] = _host.Width };
+        // page.fontSize is the px size of the body text, as the host draws it; it too is given before the run.
+        var page = new Dictionary<string, object?> { ["width"] = _host.Width, ["fontSize"] = _host.FontSize };
         var vars = new Dictionary<string, object?> { ["data"] = data, ["page"] = page };
         foreach (var (k, v) in Widgets()) vars[k] = v;
         var scope = root.Child(vars);
@@ -439,6 +440,23 @@ public sealed partial class Interpreter
             if (!(every >= 0.016)) throw new DocError("clock(every:) takes seconds, at least 0.016 (sixty a second)");
             _result.Every = Math.Min(_result.Every ?? every, every);
             return _host.Now.ToUnixTimeMilliseconds() / 1000.0;
+        });
+        // How the host draws a text, from its fonts: as fixed within a run as page.width.
+        env["measureText"] = new NamedBuiltin((args, named) =>
+        {
+            if (args.ElementAtOrDefault(0) is null) throw new DocError("measureText() takes a text: measureText(\"Kick-off\", size: sm, width: 120)");
+            string text = Str(args[0]);
+            _budget.Steps(1 + text.Length / 16);
+            double? width = named.GetValueOrDefault("width") switch
+            {
+                null => null,
+                double d when d > 0 => d,
+                _ => throw new DocError("measureText(width:) takes px, more than 0"),
+            };
+            var spec = new TextMeasure.Spec(text, named.GetValueOrDefault("size"), named.GetValueOrDefault("weight") is { } w ? Str(w) : null,
+                named.GetValueOrDefault("face") is { } f ? Str(f) : null, width);
+            var r = _host.MeasureText?.Invoke(spec) ?? TextMeasure.Estimate(spec, _host.FontSize);
+            return new Dictionary<string, object?> { ["width"] = r.Width, ["height"] = r.Height, ["lines"] = (double)r.Lines };
         });
         env["today"] = new Builtin(_ => _host.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), 0);
         env["alarm"] = new Builtin(args =>
@@ -644,7 +662,15 @@ public sealed partial class Interpreter
         var columns = node.Props.GetValueOrDefault("columns") as List<object?> ?? [];
         var rows = node.Props.GetValueOrDefault("rows") as List<object?> ?? throw new DocError("table() takes rows: a list of lists of cells");
         var st = _state.GetValueOrDefault(node.Key) as Dictionary<string, object?>;
-        int? by = st?.GetValueOrDefault("sort") is double c && c >= 0 && c < Math.Max(columns.Count, 1) ? (int)c : null;
+        // The sort is kept by the column's head, so it stays on that column when the document shows other
+        // columns (at another page.width): its index is found again each frame, and a head not shown sorts
+        // nothing. An index (set("orders", {sort: 2})) still names the column at that place.
+        int? by = st?.GetValueOrDefault("sort") switch
+        {
+            double c when c >= 0 && c < Math.Max(columns.Count, 1) => (int)c,
+            string head when columns.FindIndex(h => Head(h) == head) is var at and >= 0 => at,
+            _ => null,
+        };
         bool desc = Truthy(st?.GetValueOrDefault("desc"));
         _budget.Steps(rows.Count);
         static object? Cell(object? row, int i)
@@ -670,16 +696,17 @@ public sealed partial class Interpreter
         node.Props["rows"] = shown;
         var value = new Dictionary<string, object?>
         {
-            ["sort"] = by is int b ? (double)b : null, ["desc"] = desc, ["page"] = (double)page,
+            ["sort"] = by is int b ? (double)b : null, ["column"] = by is int bc ? Head(columns.ElementAtOrDefault(bc)) : null,
+            ["desc"] = desc, ["page"] = (double)page,
         };
         node.Props["value"] = value;
         node.Props["pages"] = (double)pages;
         node.Props["total"] = (double)rows.Count;
-        return new Dictionary<string, object?>(value)
-        {
-            ["column"] = by is int bc ? columns.ElementAtOrDefault(bc) : null, ["pages"] = (double)pages,
-        };
+        return new Dictionary<string, object?>(value) { ["pages"] = (double)pages };
     }
+
+    // A column's head as the table's sort names it: its text.
+    private static string Head(object? column) => Str(column is Dictionary<string, object?> r ? r.GetValueOrDefault("text") ?? r.GetValueOrDefault("label") : column);
 
     // `card("x") { … }` : the call's arguments, then its block inside it. A fn of the
     // document's given a block draws it where it says slot().

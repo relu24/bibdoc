@@ -373,6 +373,29 @@ Check("a table sorts by a column's numbers, an empty cell last", Drawn(o2) == "f
 orders.Set("orders", new Dictionary<string, object?> { ["sort"] = 0d, ["desc"] = false, ["page"] = 9d });
 Check("a table sorts text without case, and its page stays in range", Drawn(orders.Frame()) == "kiwi,pear", Drawn(orders.Frame()));
 
+// A sort is kept by the column's head: a document that shows other columns at another width keeps it on that column.
+{
+    const string Switching = "let cols = page.width >= 700 ? [\"Item\", \"Region\", \"Units\"] : [\"Item\", \"Units\"]\n"
+        + "let rows = data.rows.map(r => page.width >= 700 ? [r[0], \"north\", r[1]] : r)\n"
+        + "let t = table(cols, rows, id: \"orders\", sort: true)\ntext(\"{t.sort} {t.column} {t.desc}\")";
+    var swData = new Dictionary<string, object?> { ["rows"] = new List<object?> {
+        new List<object?> { "pear", 12d }, new List<object?> { "Apple", 3d }, new List<object?> { "fig", 30d } } };
+    var sw = new DocSession([Switching], swData);
+    sw.Set("orders", new Dictionary<string, object?> { ["sort"] = "Units", ["desc"] = true });
+    var wideF = sw.Frame();
+    Check("set() sorts a table by a column's head", Drawn(wideF) == "fig,pear,Apple" && wideF.Blocks[0][1].Props["text"] as string == "2 Units true",
+        $"{Drawn(wideF)} {wideF.Blocks[0][1].Props["text"]}");
+    sw.Host.Width = 400;
+    var narrowF = sw.Frame();
+    Check("a sort by head finds its column again when the columns change", Drawn(narrowF) == "fig,pear,Apple" && narrowF.Blocks[0][1].Props["text"] as string == "1 Units true",
+        $"{Drawn(narrowF)} {narrowF.Blocks[0][1].Props["text"]}");
+    sw.Set("orders", new Dictionary<string, object?> { ["sort"] = "Region", ["desc"] = false });
+    var gone = sw.Frame();
+    Check("a sort by a head that is not shown sorts nothing", Drawn(gone) == "pear,Apple,fig" && gone.Blocks[0][1].Props["text"] as string == "null null false",
+        $"{Drawn(gone)} {gone.Blocks[0][1].Props["text"]}");
+    Check("the table's value names its column", (narrowF.Blocks[0][0].Props["value"] as Dictionary<string, object?>)?.GetValueOrDefault("column") as string == "Units");
+}
+
 Check("a layer warns of a w or h it hides",
     new DocSession(["for h in [1] { box(width: 10, height: 10) { layer { rect(0, 0, w, h) } } }"], null).Frame().Warnings.Any(x => x.Contains("the h outside it is hidden")));
 
@@ -401,6 +424,28 @@ Check("a fn named as a widget is warned of", new DocSession(["fn toggle(x) { tex
         $"{narrow.Blocks[0][0].Props["text"]} {narrow.Blocks[0][1].Props["width"]}");
     Check("page.width is the same however often a frame is run", wide.Frame().Blocks[0][0].Props["text"] as string == "400");
     Check("a document's own page is its own", new DocSession(["let page = 2\ntext(\"{page}\")"], null).Frame().Blocks[0][0].Props["text"] as string == "2");
+}
+
+// page.fontSize and measureText(): the host's body size and how its fonts draw a text, fixed within a run.
+{
+    const string Measured = "text(\"{page.fontSize}\")\nlet m = measureText(\"Information architecture\", size: sm, weight: bold, width: 100)\ntext(\"{m.width} {m.height} {m.lines}\")";
+    var s = new DocSession([Measured], null);
+    var f = s.Frame();
+    Check("page.fontSize without a host is the default", f.Errors[0] is null && f.Blocks[0][0].Props["text"] as string == "15", f.Errors[0]?.Message ?? f.Blocks[0][0].Props["text"] as string ?? "");
+    var est = (f.Blocks[0][1].Props["text"] as string ?? "").Split(' ').Select(double.Parse).ToArray();
+    Check("measureText() without a host estimates: two lines at 100 px, no wider", est.Length == 3 && est[0] <= 100 && est[0] > 50 && est[2] == 2 && est[1] > 20,
+        f.Blocks[0][1].Props["text"] as string ?? "");
+    var asked = new List<TextMeasure.Spec>();
+    s.Host.FontSize = 18;
+    s.Host.MeasureText = spec => { asked.Add(spec); return new TextMeasure.Result(96, 44, 2); };
+    var g = s.Frame();
+    Check("page.fontSize is what the host gives", g.Blocks[0][0].Props["text"] as string == "18", g.Blocks[0][0].Props["text"] as string ?? "");
+    Check("measureText() asks the host, with the text's size, weight and width", g.Blocks[0][1].Props["text"] as string == "96 44 2"
+        && asked is [{ Text: "Information architecture", Size: "sm", Weight: "bold", Face: null, Width: 100d }], g.Blocks[0][1].Props["text"] as string ?? "");
+    Check("measureText() without a text fails saying so", ErrorOf("measureText()")?.Contains("measureText() takes a text") == true, ErrorOf("measureText()") ?? "no error");
+    Check("measureText(width:) takes px", ErrorOf("measureText(\"a\", width: 0)")?.Contains("width:") == true, ErrorOf("measureText(\"a\", width: 0)") ?? "no error");
+    var one = new DocSession(["let m = measureText(\"Kick-off\")\ntext(\"{m.lines}\")"], null).Frame();
+    Check("measureText() without a width is one line", one.Blocks[0][0].Props["text"] as string == "1", one.Blocks[0][0].Props["text"] as string ?? "");
 }
 
 // A contained host: nothing a document does reaches outside it.

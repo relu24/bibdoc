@@ -123,6 +123,23 @@ box(dir: "row", gap: 4) {
 text("This block is {page.width} px wide, so each square is {side} px.", tone: muted, align: center)
 ```
 
+`measureText` says how the reader's font draws a text, so a column in px can be as wide as its
+names, and a row as tall as a name wrapped in it, at whatever size the page is read
+(`page.fontSize`).
+
+```bib
+let names = ["Kick-off", "Information architecture", "Choose and set up the CMS"]
+let col = min([page.width / 3, max(names.map(n => measureText(n, size: sm, weight: bold).width)) + 16])
+for n in names {
+  let h = max([28, measureText(n, size: sm, weight: bold, width: col - 16).height + 8])
+  box(dir: "row", height: h, gap: 8) {
+    box(width: col, padding: [4, 8], radius: 6, background: raised) { text(n, size: sm, weight: bold) }
+    box(width: fill, height: h, radius: 6, background: fade(accent, 0.2))
+  }
+}
+text("Body text here is {page.fontSize} px; the names' column is {round(col)} px.", tone: muted, size: sm)
+```
+
 `steps` is a numbered timeline. `phase` labels the first step of a phase.
 
 ```bib
@@ -271,8 +288,9 @@ box(dir: "row", gap: 8) {
 text("{base} on white: {fmt(contrast(base, "#ffffff"), 2)} : 1", tone: muted)
 ```
 
-A table with an `id` and `sort: true` sorts by the head clicked; `page:` cuts it into pages, and
-`height:` scrolls its rows under its heads.
+A table with an `id` and `sort: true` sorts by the head clicked, and keeps that sort by the head's
+name, so it stays on its column when another width shows other columns; `page:` cuts it into pages,
+and `height:` scrolls its rows under its heads.
 
 ```bib
 let rows = data.sales.map(s => [s.label, s.value, {text: fmt(s.value * 120, currency: "USD"), value: s.value * 120}])

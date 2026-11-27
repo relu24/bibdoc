@@ -86,4 +86,72 @@ public sealed class HostNow
 
     /// <summary>The width a run reads when the host gives none: bibmd's reading column less its padding.</summary>
     public const double DefaultWidth = 732;
+
+    /// <summary>
+    /// The px size of the body text a bib block's text is drawn in (the reader's size, a plugin's note
+    /// font), as the host sets it: a document reads it as <c>page.fontSize</c>. A new size runs the
+    /// program again, as a new width does. A host that says nothing is <see cref="DefaultFontSize"/>.
+    /// </summary>
+    public double FontSize { get; set; } = DefaultFontSize;
+
+    /// <summary>The body text's size a run reads when the host gives none: bibmd's at its default size.</summary>
+    public const double DefaultFontSize = 15;
+
+    /// <summary>
+    /// How the host draws a text: its width on one line, and, given a width, the lines it wraps to
+    /// and their height, in the face and size the host draws <c>text()</c> in. A document reads it
+    /// through <c>measureText()</c>. The host's fonts do not change within a run, so neither does
+    /// what it says. A host that gives none is <see cref="TextMeasure.Estimate"/>.
+    /// </summary>
+    public Func<TextMeasure.Spec, TextMeasure.Result>? MeasureText { get; set; }
+}
+
+/// <summary>What <c>measureText()</c> asks the host, and what it is told.</summary>
+public static class TextMeasure
+{
+    /// <summary>A text as <c>text()</c> takes it: its size (sm, lg, a px number, or null for the body's), weight and face, and the width it wraps at, if any.</summary>
+    public sealed record Spec(string Text, object? Size, string? Weight, string? Face, double? Width);
+
+    /// <summary>Its width (the widest line when it wraps), its height, and how many lines it takes.</summary>
+    public sealed record Result(double Width, double Height, int Lines);
+
+    /// <summary>
+    /// A host without fonts (a check, a test): each character as wide as half its size and a little
+    /// more, each line 1.4 of it, the words wrapped greedily.
+    /// </summary>
+    public static Result Estimate(Spec spec, double fontSize)
+    {
+        double px = spec.Size switch
+        {
+            double d => d,
+            "sm" => Math.Round(fontSize * 0.87), "lg" => Math.Round(fontSize * 1.2), "xl" => Math.Round(fontSize * 1.35),
+            "2xl" => Math.Round(fontSize * 1.7), "display" => Math.Round(fontSize * 2.4),
+            _ => fontSize,
+        };
+        double ch = px * (spec.Weight is "bold" or "boldItalic" ? 0.58 : 0.54);
+        int lines = 0;
+        double widest = 0;
+        foreach (var para in spec.Text.Split('\n'))
+        {
+            double line = 0;
+            lines++;
+            foreach (var word in para.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                double w = word.Length * ch;
+                if (line > 0 && spec.Width is { } room && line + ch + w > room) { widest = Math.Max(widest, line); lines++; line = 0; }
+                if (spec.Width is { } r && w > r)
+                {
+                    // A word wider than the whole width is broken where it reaches the edge.
+                    int more = (int)Math.Ceiling(w / r) - 1;
+                    lines += more;
+                    widest = r;
+                    line = w - more * r;
+                    continue;
+                }
+                line = line == 0 ? w : line + ch + w;
+            }
+            widest = Math.Max(widest, line);
+        }
+        return new Result(Math.Ceiling(widest), Math.Ceiling(lines * px * 1.4), lines);
+    }
 }
